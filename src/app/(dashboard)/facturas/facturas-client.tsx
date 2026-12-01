@@ -894,6 +894,7 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
   const [proyectoSel, setProyectoSel] = useState("")
   const [coSel, setCoSel] = useState("")
   const [monto, setMonto] = useState("")
+  const [descripcion, setDescripcion] = useState("")
   const cosDelProyecto = changeOrders.filter((c) => c.proyecto_id === proyectoSel)
   const coElegido = cosDelProyecto.find((c) => c.id === coSel) ?? null
   const montoNum = parseFloat(monto)
@@ -932,7 +933,12 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
           {cosDelProyecto.length > 0 && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <label className="block text-xs font-medium text-slate-700 mb-1">Anticipo de un Change Order (opcional)</label>
-              <select name="change_order_id" value={coSel} onChange={(e) => setCoSel(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white">
+              <select name="change_order_id" value={coSel} onChange={(e) => {
+                setCoSel(e.target.value)
+                // La descripción se llena con la del Change Order elegido (se puede editar)
+                const co = cosDelProyecto.find((c) => c.id === e.target.value)
+                setDescripcion(co ? co.titulo : "")
+              }} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white">
                 <option value="">No — factura normal</option>
                 {cosDelProyecto.map((c) => (
                   <option key={c.id} value={c.id}>CO {c.numero ?? ""} — {c.titulo}</option>
@@ -949,7 +955,7 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
           )}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Descripción / hito</label>
-            <input name="descripcion" placeholder="Ej. Anticipo 30%, avance de obra..." className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            <input name="descripcion" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Ej. Anticipo 30%, avance de obra..." className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
