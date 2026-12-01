@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { guardarAsignacionesFactura, type LineaAsignacion } from "../auditoria/actions"
 
 // Mismos roles que las políticas RLS de facturas_cliente/facturas_proveedor
 // (admin_dueno_crean_facturas_*, admin_dueno_actualizan_facturas_*):
@@ -59,7 +60,14 @@ export async function crearFacturaCliente(formData: FormData): Promise<{ error?:
     if (!numero || numero.toUpperCase().startsWith("ANT-")) numero = `ANTCO-${co.numero ?? "CO"}`
   }
 
-  const { error } = await supabase.from("facturas_cliente").insert({
+  // Qué cubre una factura manual (para la auditoría, migración 161)
+  let asignaciones: LineaAsignacion[] = []
+  try {
+    const raw = formData.get("asignaciones") as string | null
+    if (raw) asignaciones = JSON.parse(raw) as LineaAsignacion[]
+  } catch { asignaciones = [] }
+
+  const { data: creada, error } = await supabase.from("facturas_cliente").insert({
     proyecto_id,
     numero,
     ...(change_order_id ? { change_order_id, es_anticipo: true } : {}),
@@ -71,14 +79,23 @@ export async function crearFacturaCliente(formData: FormData): Promise<{ error?:
     fecha_vencimiento: (formData.get("fecha_vencimiento") as string) || null,
     estado: "enviada",
     monto_cobrado: 0,
-  })
+  }).select("id").single()
 
-  if (error) {
+  if (error || !creada) {
     console.error("crearFacturaCliente error:", error)
     return { error: "Error al guardar la factura de cliente." }
   }
 
+  // Solo las facturas manuales (no anticipos de CO) llevan asignaciones
+  if (!change_order_id && asignaciones.length > 0) {
+    const r = await guardarAsignacionesFactura(creada.id as string, asignaciones)
+    if (r.error) {
+      return { error: "La factura se creó, pero no se pudo guardar qué cubre: " + r.error + " (puedes asignarlo en Auditoría)." }
+    }
+  }
+
   revalidatePath("/facturas")
+  revalidatePath("/auditoria")
   return {}
 }
 

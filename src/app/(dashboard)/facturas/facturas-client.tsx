@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, useState, useTransition } from "react"
+import { AsignacionesEditor, lineasParaGuardar, type LineaEditor } from "@/components/facturas/asignaciones-editor"
 import { Plus, X, Check, CheckCircle2, ChevronDown, Receipt, Zap, Pencil, Trash2, Send } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -895,6 +896,8 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
   const [coSel, setCoSel] = useState("")
   const [monto, setMonto] = useState("")
   const [descripcion, setDescripcion] = useState("")
+  const [lineasAsig, setLineasAsig] = useState<LineaEditor[]>([])
+  const [numeroManual, setNumeroManual] = useState("")
   const cosDelProyecto = changeOrders.filter((c) => c.proyecto_id === proyectoSel)
   const coElegido = cosDelProyecto.find((c) => c.id === coSel) ?? null
   const montoNum = parseFloat(monto)
@@ -953,6 +956,19 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
               )}
             </div>
           )}
+          {proyectoSel && !coSel && !numeroManual.toUpperCase().startsWith("ANT-") && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <label className="block text-xs font-medium text-slate-700 mb-1">¿Qué actividades cubre esta factura? (para la auditoría)</label>
+              <input type="hidden" name="asignaciones" value={JSON.stringify(lineasParaGuardar(lineasAsig))} />
+              <AsignacionesEditor
+                proyectoId={proyectoSel}
+                lineas={lineasAsig}
+                onChange={setLineasAsig}
+                montoFactura={parseFloat(monto) || undefined}
+              />
+              <p className="text-[11px] text-slate-400 mt-1">Opcional ahora: si lo dejas vacío, podrás asignarlo después en Auditoría. No aplica a anticipos.</p>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Descripción / hito</label>
             <input name="descripcion" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Ej. Anticipo 30%, avance de obra..." className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
@@ -960,7 +976,7 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Número</label>
-              <input name="numero" placeholder="Ej. F-001" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+              <input name="numero" value={numeroManual} onChange={(e) => setNumeroManual(e.target.value)} placeholder="Ej. F-001" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
               <p className="text-[10px] text-slate-400 mt-1">Si es un anticipo, usa un número que empiece con &quot;ANT-&quot; (ej. ANT-{"{"}proyecto{"}"}) para que la facturación automática lo detecte y lo descuente de las estimaciones futuras.</p>
             </div>
             <div>

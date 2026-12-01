@@ -29,6 +29,7 @@ import {
   HardHat,
   Eye,
   ChevronDown,
+  ShieldCheck,
 } from "lucide-react"
 
 type NavItem = {
@@ -68,6 +69,7 @@ const navItems: { grupo: string; items: NavItem[] }[] = [
       { href: "/facturas", label: "Facturas", icon: Receipt, ocultoPara: ["capataz"] },
       { href: "/flujo-caja", label: "Flujo de Caja", icon: TrendingUp, ocultoPara: ["capataz"] },
       { href: "/nomina", label: "Nómina", icon: Wallet, ocultoPara: ["capataz"] },
+      { href: "/auditoria", label: "Auditoría", icon: ShieldCheck, ocultoPara: ["capataz", "project_manager"] },
     ],
   },
   {
