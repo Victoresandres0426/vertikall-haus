@@ -26,6 +26,18 @@ async function getData() {
     supabase.from("proveedores").select("id, nombre").eq("activo", true).order("nombre"),
   ])
 
+  // Change Orders aprobados de todos los proyectos -- para poder vincular un
+  // anticipo a un CO concreto al crear una factura de cliente (migración 160).
+  let changeOrdersOpciones: { id: string; proyecto_id: string; numero: string | null; titulo: string; impacto_costo: number | null }[] = []
+  try {
+    const { data: cos } = await supabase
+      .from("change_orders")
+      .select("id, proyecto_id, numero, titulo, impacto_costo")
+      .in("estado", ["aprobado", "facturado", "cobrado"])
+      .order("numero")
+    changeOrdersOpciones = (cos ?? []) as typeof changeOrdersOpciones
+  } catch { /* sin acceso a change_orders */ }
+
   const todosLosProyectos = proyectos ?? []
   const cookieId = await getProyectoActivoId()
   const proyectoActivo = resolverProyectoActivo(todosLosProyectos, cookieId)
@@ -95,11 +107,12 @@ async function getData() {
     proyectoActivoPresupuestoVenta: (proyectoActivo as { presupuesto_venta?: number } | null)?.presupuesto_venta ?? null,
     avanceActualPct,
     totalChangeOrders,
+    changeOrdersOpciones,
   }
 }
 
 export default async function FacturasPage() {
-  const { facturasCliente, facturasProveedor, proyectos, proveedores, puedeCrear, todosLosProyectos, proyectoActivoId, proyectoActivoPresupuestoVenta, avanceActualPct, totalChangeOrders } = await getData()
+  const { facturasCliente, facturasProveedor, proyectos, proveedores, puedeCrear, todosLosProyectos, proyectoActivoId, proyectoActivoPresupuestoVenta, avanceActualPct, totalChangeOrders, changeOrdersOpciones } = await getData()
 
   const total = facturasCliente.length + facturasProveedor.length
 
@@ -127,6 +140,7 @@ export default async function FacturasPage() {
         proyectoActivoPresupuestoVenta={proyectoActivoPresupuestoVenta}
         avanceActualPct={avanceActualPct}
         totalChangeOrders={totalChangeOrders}
+        changeOrdersOpciones={changeOrdersOpciones}
       />
     </div>
   )

@@ -136,6 +136,7 @@ export function FacturasClient({
   proyectoActivoPresupuestoVenta,
   avanceActualPct,
   totalChangeOrders,
+  changeOrdersOpciones = [],
 }: {
   facturasClienteIniciales: FacturaCliente[]
   facturasProveedorIniciales: FacturaProveedor[]
@@ -145,6 +146,7 @@ export function FacturasClient({
   proyectoActivoPresupuestoVenta?: number | null
   avanceActualPct?: number | null
   totalChangeOrders?: number
+  changeOrdersOpciones?: CambioOrdenOpcion[]
 }) {
   const [tab, setTab] = useState<"cliente" | "proveedor">("cliente")
   const [facturasCliente] = useState(facturasClienteIniciales)
@@ -318,7 +320,7 @@ export function FacturasClient({
       )}
 
       {showModalCliente && (
-        <ModalFacturaCliente proyectos={proyectos} onClose={() => setShowModalCliente(false)} />
+        <ModalFacturaCliente proyectos={proyectos} changeOrders={changeOrdersOpciones} onClose={() => setShowModalCliente(false)} />
       )}
       {showModalProveedor && (
         <ModalFacturaProveedor proyectos={proyectos} proveedores={proveedores} onClose={() => setShowModalProveedor(false)} />
@@ -878,9 +880,26 @@ function FilaProveedor({ f }: { f: FacturaProveedor }) {
   )
 }
 
-function ModalFacturaCliente({ proyectos, onClose }: { proyectos: ProyectoOpcion[]; onClose: () => void }) {
+export type CambioOrdenOpcion = {
+  id: string
+  proyecto_id: string
+  numero: string | null
+  titulo: string
+  impacto_costo: number | null
+}
+
+function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: ProyectoOpcion[]; changeOrders: CambioOrdenOpcion[]; onClose: () => void }) {
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState("")
+  const [proyectoSel, setProyectoSel] = useState("")
+  const [coSel, setCoSel] = useState("")
+  const [monto, setMonto] = useState("")
+  const cosDelProyecto = changeOrders.filter((c) => c.proyecto_id === proyectoSel)
+  const coElegido = cosDelProyecto.find((c) => c.id === coSel) ?? null
+  const montoNum = parseFloat(monto)
+  const pctCO = coElegido?.impacto_costo && montoNum > 0
+    ? Math.min((montoNum / Number(coElegido.impacto_costo)) * 100, 100)
+    : null
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -903,13 +922,31 @@ function ModalFacturaCliente({ proyectos, onClose }: { proyectos: ProyectoOpcion
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Proyecto *</label>
-            <select name="proyecto_id" required className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white">
+            <select name="proyecto_id" required value={proyectoSel} onChange={(e) => { setProyectoSel(e.target.value); setCoSel("") }} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white">
               <option value="">Selecciona un proyecto</option>
               {proyectos.map((p) => (
                 <option key={p.id} value={p.id}>{p.codigo} — {p.nombre}</option>
               ))}
             </select>
           </div>
+          {cosDelProyecto.length > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Anticipo de un Change Order (opcional)</label>
+              <select name="change_order_id" value={coSel} onChange={(e) => setCoSel(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white">
+                <option value="">No — factura normal</option>
+                {cosDelProyecto.map((c) => (
+                  <option key={c.id} value={c.id}>CO {c.numero ?? ""} — {c.titulo}</option>
+                ))}
+              </select>
+              {coElegido && (
+                <p className="text-[11px] text-slate-500 mt-2">
+                  Esta factura se guarda como <strong>anticipo de ese Change Order</strong>: el avance de sus actividades se
+                  facturará restando este anticipo.
+                  {pctCO != null && <> Equivale al <strong>{pctCO.toFixed(1)}%</strong> del CO (${Number(coElegido.impacto_costo).toLocaleString("en-US")}).</>}
+                </p>
+              )}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Descripción / hito</label>
             <input name="descripcion" placeholder="Ej. Anticipo 30%, avance de obra..." className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
@@ -922,7 +959,7 @@ function ModalFacturaCliente({ proyectos, onClose }: { proyectos: ProyectoOpcion
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Monto *</label>
-              <input name="monto" type="number" step="0.01" required className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+              <input name="monto" type="number" step="0.01" required value={monto} onChange={(e) => setMonto(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

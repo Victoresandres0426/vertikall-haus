@@ -43,9 +43,26 @@ export async function crearFacturaCliente(formData: FormData): Promise<{ error?:
   const retencionRaw = formData.get("retencion") as string
   const retencion = retencionRaw ? parseFloat(retencionRaw) : 0
 
+  // Anticipo vinculado a un Change Order (migración 160): la factura queda con
+  // change_order_id + es_anticipo, y la facturación semanal resta ese % del
+  // avance de las actividades de ese CO.
+  const change_order_id = ((formData.get("change_order_id") as string) || "").trim() || null
+  let numero = (formData.get("numero") as string) || null
+  if (change_order_id) {
+    const { data: co } = await supabase
+      .from("change_orders")
+      .select("numero, proyecto_id")
+      .eq("id", change_order_id)
+      .maybeSingle()
+    if (!co || co.proyecto_id !== proyecto_id) return { error: "Ese Change Order no pertenece al proyecto elegido" }
+    // Número propio (ANTCO-...) para que NO se confunda con el anticipo del contrato (ANT-...)
+    if (!numero || numero.toUpperCase().startsWith("ANT-")) numero = `ANTCO-${co.numero ?? "CO"}`
+  }
+
   const { error } = await supabase.from("facturas_cliente").insert({
     proyecto_id,
-    numero: (formData.get("numero") as string) || null,
+    numero,
+    ...(change_order_id ? { change_order_id, es_anticipo: true } : {}),
     descripcion: (formData.get("descripcion") as string) || null,
     hito_asociado: (formData.get("hito_asociado") as string) || null,
     monto,
