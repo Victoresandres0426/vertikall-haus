@@ -17,7 +17,7 @@ export function lineasParaGuardar(lineas: LineaEditor[]) {
   return lineas
     .map((l) => {
       const valor = parseFloat(l.valor)
-      if (!l.clave || !(valor > 0)) return null
+      if (!l.clave || isNaN(valor) || valor === 0) return null
       if (l.clave.startsWith("act:")) return { tipo: "actividad" as const, actividad_id: l.clave.slice(4), valor_trabajo: valor }
       if (l.clave.startsWith("co:")) return { tipo: "change_order" as const, change_order_id: l.clave.slice(3), valor_trabajo: valor }
       if (l.clave === "ind") return { tipo: "indirectos" as const, valor_trabajo: valor }
@@ -89,7 +89,6 @@ export function AsignacionesEditor({
           <input
             type="number"
             step="0.01"
-            min="0"
             value={l.valor}
             onChange={(e) => set(i, { valor: e.target.value })}
             placeholder="Valor $"

@@ -35,7 +35,7 @@ export async function guardarAsignacionesFactura(
   if (!factura) return { error: "Factura no encontrada" }
 
   const limpias = lineas
-    .filter((l) => Number(l.valor_trabajo) > 0)
+    .filter((l) => Number(l.valor_trabajo) !== 0 && !isNaN(Number(l.valor_trabajo))) // negativo = nota de crédito
     .map((l) => ({
       factura_id: facturaId,
       proyecto_id: factura.proyecto_id as string,

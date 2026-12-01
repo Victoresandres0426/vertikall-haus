@@ -39,7 +39,12 @@ export async function crearFacturaCliente(formData: FormData): Promise<{ error?:
   const montoRaw = formData.get("monto") as string
   const monto = montoRaw ? parseFloat(montoRaw) : NaN
   if (!proyecto_id) return { error: "Selecciona un proyecto" }
-  if (!monto || isNaN(monto) || monto <= 0) return { error: "Ingresa un monto válido" }
+  // Una nota de crédito ("NC-...") lleva monto NEGATIVO (ajuste a favor del cliente);
+  // el resto de facturas exige un monto positivo.
+  const esNotaCredito = ((formData.get("numero") as string) || "").trim().toUpperCase().startsWith("NC-")
+  if (!monto || isNaN(monto) || (esNotaCredito ? monto >= 0 : monto <= 0)) {
+    return { error: esNotaCredito ? "Una nota de crédito (NC-) debe tener un monto negativo" : "Ingresa un monto válido" }
+  }
 
   const retencionRaw = formData.get("retencion") as string
   const retencion = retencionRaw ? parseFloat(retencionRaw) : 0

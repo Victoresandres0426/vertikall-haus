@@ -977,7 +977,7 @@ function ModalFacturaCliente({ proyectos, changeOrders, onClose }: { proyectos: 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Número</label>
               <input name="numero" value={numeroManual} onChange={(e) => setNumeroManual(e.target.value)} placeholder="Ej. F-001" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
-              <p className="text-[10px] text-slate-400 mt-1">Si es un anticipo, usa un número que empiece con &quot;ANT-&quot; (ej. ANT-{"{"}proyecto{"}"}) para que la facturación automática lo detecte y lo descuente de las estimaciones futuras.</p>
+              <p className="text-[10px] text-slate-400 mt-1">Para un ajuste a favor del cliente usa un número que empiece con &quot;NC-&quot; (nota de crédito) y un monto negativo. Si es un anticipo, usa un número que empiece con &quot;ANT-&quot; (ej. ANT-{"{"}proyecto{"}"}) para que la facturación automática lo detecte y lo descuente de las estimaciones futuras.</p>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Monto *</label>
