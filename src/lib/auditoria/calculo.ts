@@ -62,7 +62,7 @@ export type EntradaAuditoria = {
   asignaciones: AsignacionAud[]
 }
 
-export type EstadoLinea = "cuadra" | "en_curso" | "sin_facturar" | "sobrefacturado" | "sin_asignar"
+export type EstadoLinea = "cuadra" | "en_curso" | "sin_facturar" | "sobrefacturado" | "sin_asignar" | "en_borrador"
 
 export type LineaAud = {
   clave: string
@@ -75,6 +75,8 @@ export type LineaAud = {
   estado: EstadoLinea
   avancePct: number | null
   referencias: string[] // números de las facturas donde se cobró esta línea
+  enBorrador: number // valor que ya viene en estimaciones en borrador (aún sin aprobar)
+  referenciasBorrador: string[]
 }
 
 export type TipoFactura = "anticipo" | "anticipo_co" | "estimacion" | "manual"
@@ -250,6 +252,70 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
     }
   }
 
+  // ── Estimaciones en BORRADOR: no cuentan como facturado, pero se muestran
+  // para distinguir "falta facturar" de "ya viene en el borrador por aprobar" ──
+  const borradoresEst = e.facturas
+    .filter((f) => f.estado === "borrador" && tipoDe(f) === "estimacion")
+    .sort((a, b) => (a.periodo_fin ?? a.fecha_emision ?? "").localeCompare(b.periodo_fin ?? b.fecha_emision ?? ""))
+  let indD = 0
+  let utilD = 0
+  const coGruposD: { texto: string; bruto: number }[] = []
+  const actPctD = new Map<string, number>()
+  const actFlatD = new Map<string, number>()
+  const refsD = new Map<string, string[]>()
+  const addRefD = (clave: string, numero: string | null) => {
+    const n = numero ?? "(sin número)"
+    const lista = refsD.get(clave) ?? []
+    if (!lista.includes(n)) lista.push(n)
+    refsD.set(clave, lista)
+  }
+  for (const f of borradoresEst) {
+    const desglose = Array.isArray(f.desglose_actividades) ? f.desglose_actividades : []
+    for (const el of desglose) {
+      if (el && typeof el === "object" && "disciplina" in el && el.disciplina) {
+        const nombre = String(el.disciplina)
+        const bruto = num(el.monto_bruto)
+        if (nombre === "Costos indirectos") {
+          indD += bruto
+          addRefD("indirectos", f.numero)
+        } else if (nombre === "Utilidad del contratista") {
+          utilD += bruto
+          addRefD("utilidad", f.numero)
+        } else if (nombre.startsWith("Change Order ")) {
+          coGruposD.push({ texto: nombre, bruto })
+          const co = e.changeOrders.find((k) => k.numero && nombre.startsWith(`Change Order ${k.numero} —`))
+          if (co) addRefD(`co-${co.id}`, f.numero)
+        } else {
+          for (const a of el.actividades ?? []) {
+            if (a?.actividad_id) {
+              actPctD.set(String(a.actividad_id), num(a.avance_actual_pct))
+              addRefD(claveActividad(String(a.actividad_id)), f.numero)
+            }
+          }
+        }
+      } else if (el) {
+        const id = String(el.actividad_id ?? "")
+        const bruto = num(el.monto_bruto)
+        if (id.startsWith("indirectos-")) {
+          indD += bruto
+          addRefD("indirectos", f.numero)
+        } else if (id.startsWith("utilidad-")) {
+          utilD += bruto
+          addRefD("utilidad", f.numero)
+        } else if (id) {
+          actFlatD.set(id, (actFlatD.get(id) ?? 0) + bruto)
+          addRefD(claveActividad(id), f.numero)
+        }
+      }
+    }
+  }
+  // Valor que aporta el borrador a una actividad (avance del borrador menos lo ya facturado)
+  const valorBorradorActividad = (a: ActividadAud) => {
+    const pctD = actPctD.get(a.id)
+    const porAvance = pctD != null ? (num(a.costo_presupuesto) * Math.max(pctD - (actPct.get(a.id) ?? 0), 0)) / 100 : 0
+    return porAvance + (actFlatD.get(a.id) ?? 0)
+  }
+
   const valorEstimacionActividad = (a: ActividadAud) =>
     (actFlat.get(a.id) ?? 0) + (num(a.costo_presupuesto) * (actPct.get(a.id) ?? 0)) / 100
 
@@ -296,10 +362,11 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
       ? actContrato.reduce((s, a) => s + num(a.costo_presupuesto) * num(a.avance_porcentaje), 0) / pesoContrato
       : null
 
-  const estadoDe = (contratado: number, facturado: number, avance: number | null): EstadoLinea => {
+  const estadoDe = (contratado: number, facturado: number, avance: number | null, enBorrador: number): EstadoLinea => {
     const dif = facturado - contratado
     if (Math.abs(dif) <= TOLERANCIA) return "cuadra"
     if (dif > TOLERANCIA) return "sobrefacturado"
+    if (enBorrador > 0 && Math.abs(facturado + enBorrador - contratado) <= TOLERANCIA) return "en_borrador"
     const terminado = obraTerminada || (avance != null && avance >= 99.5)
     return terminado ? "sin_facturar" : "en_curso"
   }
@@ -312,10 +379,12 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
     nombre: string,
     contratado: number,
     facturado: number,
-    avance: number | null
+    avance: number | null,
+    enBorrador = 0
   ) => {
     contratado = r2(contratado)
     facturado = r2(facturado)
+    enBorrador = r2(enBorrador)
     if (contratado === 0 && facturado === 0) return
     lineas.push({
       clave,
@@ -325,9 +394,11 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
       contratado,
       facturado,
       diferencia: r2(facturado - contratado),
-      estado: estadoDe(contratado, facturado, avance),
+      estado: estadoDe(contratado, facturado, avance, enBorrador),
       avancePct: avance,
       referencias: refs.get(clave) ?? [],
+      enBorrador,
+      referenciasBorrador: enBorrador > 0 ? refsD.get(clave) ?? [] : [],
     })
   }
 
@@ -341,12 +412,13 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
       a.nombre,
       num(a.costo_presupuesto),
       valorEstimacionActividad(a) + (asigAct.get(a.id) ?? 0),
-      num(a.avance_porcentaje)
+      num(a.avance_porcentaje),
+      valorBorradorActividad(a)
     )
   }
-  push("indirectos", "Costos indirectos y utilidad", null, "Costos indirectos", e.indirectosContratados, indBilled + asigInd, avanceProyecto)
+  push("indirectos", "Costos indirectos y utilidad", null, "Costos indirectos", e.indirectosContratados, indBilled + asigInd, avanceProyecto, indD)
   const utilidadContratada = Math.max(venta - base, 0)
-  push("utilidad", "Costos indirectos y utilidad", null, "Utilidad del contratista", utilidadContratada, utilBilled + asigUtil, avanceProyecto)
+  push("utilidad", "Costos indirectos y utilidad", null, "Utilidad del contratista", utilidadContratada, utilBilled + asigUtil, avanceProyecto, utilD)
 
   // Change Orders
   for (const co of e.changeOrders) {
@@ -366,7 +438,9 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
       co.titulo,
       num(co.impacto_costo),
       delGrupo + porCodigo + (asigCO.get(co.id) ?? 0),
-      avance
+      avance,
+      (prefijo ? coGruposD.filter((g) => g.texto.startsWith(prefijo)).reduce((s, g) => s + g.bruto, 0) : 0) +
+        susActs.filter((a) => !enTablaCO.has(a.id)).reduce((s, a) => s + valorBorradorActividad(a), 0)
     )
   }
 

@@ -17,6 +17,7 @@ const ETIQUETA_ESTADO: Record<EstadoLinea, { texto: string; clase: string }> = {
   sin_facturar: { texto: "Falta facturar", clase: "bg-amber-100 text-amber-700" },
   sobrefacturado: { texto: "Facturado de más", clase: "bg-red-100 text-red-700" },
   sin_asignar: { texto: "Sin clasificar", clase: "bg-slate-200 text-slate-700" },
+  en_borrador: { texto: "En borrador (por aprobar)", clase: "bg-violet-100 text-violet-700" },
 }
 
 const ETIQUETA_TIPO: Record<FacturaClasif["tipo"], string> = {
@@ -145,10 +146,15 @@ export function AuditoriaClient({
                       <td className="px-3 py-1.5 text-right">{usd(l.contratado)}</td>
                       <td className="px-3 py-1.5 text-right">{usd(l.facturado)}</td>
                       <td className="px-3 py-1.5 text-xs text-slate-600">
-                        {l.referencias.length > 0 ? (
+                        {l.referencias.length > 0 || l.referenciasBorrador.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {l.referencias.map((r) => (
                               <span key={r} className="bg-slate-100 rounded px-1.5 py-0.5 whitespace-nowrap">{r}</span>
+                            ))}
+                            {l.referenciasBorrador.map((r) => (
+                              <span key={`b-${r}`} className="bg-violet-50 text-violet-700 rounded px-1.5 py-0.5 whitespace-nowrap" title={`Borrador: ${usd(l.enBorrador)}`}>
+                                {r} (borrador)
+                              </span>
                             ))}
                           </div>
                         ) : (
