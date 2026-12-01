@@ -74,6 +74,7 @@ export type LineaAud = {
   diferencia: number // facturado - contratado
   estado: EstadoLinea
   avancePct: number | null
+  referencias: string[] // números de las facturas donde se cobró esta línea
 }
 
 export type TipoFactura = "anticipo" | "anticipo_co" | "estimacion" | "manual"
@@ -193,30 +194,58 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
   const actPct = new Map<string, number>() // avance acumulado facturado por actividad
   const actFlat = new Map<string, number>() // valor facturado en renglones planos
 
+  // Referencias: en qué facturas se cobró cada línea
+  const refs = new Map<string, string[]>()
+  const addRef = (clave: string, numero: string | null) => {
+    const n = numero ?? "(sin número)"
+    const lista = refs.get(clave) ?? []
+    if (!lista.includes(n)) lista.push(n)
+    refs.set(clave, lista)
+  }
+  const claveActividad = (id: string) => (coDeActividad.has(id) ? `co-${coDeActividad.get(id)}` : `act-${id}`)
+
   for (const f of estimaciones) {
     const desglose = Array.isArray(f.desglose_actividades) ? f.desglose_actividades : []
     if (desglose.length === 0) {
       sinDesglose += num(f.monto) + num(f.amortizacion_anticipo)
+      addRef("sin-desglose", f.numero)
       continue
     }
     for (const el of desglose) {
       if (el && typeof el === "object" && "disciplina" in el && el.disciplina) {
         const nombre = String(el.disciplina)
         const bruto = num(el.monto_bruto)
-        if (nombre === "Costos indirectos") indBilled += bruto
-        else if (nombre === "Utilidad del contratista") utilBilled += bruto
-        else if (nombre.startsWith("Change Order ")) coGrupos.push({ texto: nombre, bruto })
-        else {
+        if (nombre === "Costos indirectos") {
+          indBilled += bruto
+          addRef("indirectos", f.numero)
+        } else if (nombre === "Utilidad del contratista") {
+          utilBilled += bruto
+          addRef("utilidad", f.numero)
+        } else if (nombre.startsWith("Change Order ")) {
+          coGrupos.push({ texto: nombre, bruto })
+          const co = e.changeOrders.find((k) => k.numero && nombre.startsWith(`Change Order ${k.numero} —`))
+          if (co) addRef(`co-${co.id}`, f.numero)
+        } else {
           for (const a of el.actividades ?? []) {
-            if (a?.actividad_id) actPct.set(String(a.actividad_id), num(a.avance_actual_pct))
+            if (a?.actividad_id) {
+              actPct.set(String(a.actividad_id), num(a.avance_actual_pct))
+              addRef(claveActividad(String(a.actividad_id)), f.numero)
+            }
           }
         }
       } else if (el) {
         const id = String(el.actividad_id ?? "")
         const bruto = num(el.monto_bruto)
-        if (id.startsWith("indirectos-")) indBilled += bruto
-        else if (id.startsWith("utilidad-")) utilBilled += bruto
-        else if (id) actFlat.set(id, (actFlat.get(id) ?? 0) + bruto)
+        if (id.startsWith("indirectos-")) {
+          indBilled += bruto
+          addRef("indirectos", f.numero)
+        } else if (id.startsWith("utilidad-")) {
+          utilBilled += bruto
+          addRef("utilidad", f.numero)
+        } else if (id) {
+          actFlat.set(id, (actFlat.get(id) ?? 0) + bruto)
+          addRef(claveActividad(id), f.numero)
+        }
       }
     }
   }
@@ -231,18 +260,33 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
   let asigUtil = 0
   let asigOtro = 0
   const manualesVigentes = new Set(clasif.filter((c) => c.tipo === "manual").map((c) => c.id))
+  const numeroDeFactura = new Map(clasif.map((c) => [c.id, c.numero]))
   for (const a of e.asignaciones) {
     if (!manualesVigentes.has(a.factura_id)) continue
     const v = num(a.valor_trabajo)
+    const numFactura = numeroDeFactura.get(a.factura_id) ?? null
     if (a.tipo === "actividad" && a.actividad_id) {
       const coId = coDeActividad.get(a.actividad_id)
-      if (coId) asigCO.set(coId, (asigCO.get(coId) ?? 0) + v)
-      else asigAct.set(a.actividad_id, (asigAct.get(a.actividad_id) ?? 0) + v)
+      if (coId) {
+        asigCO.set(coId, (asigCO.get(coId) ?? 0) + v)
+        addRef(`co-${coId}`, numFactura)
+      } else {
+        asigAct.set(a.actividad_id, (asigAct.get(a.actividad_id) ?? 0) + v)
+        addRef(`act-${a.actividad_id}`, numFactura)
+      }
     } else if (a.tipo === "change_order" && a.change_order_id) {
       asigCO.set(a.change_order_id, (asigCO.get(a.change_order_id) ?? 0) + v)
-    } else if (a.tipo === "indirectos") asigInd += v
-    else if (a.tipo === "utilidad") asigUtil += v
-    else asigOtro += v
+      addRef(`co-${a.change_order_id}`, numFactura)
+    } else if (a.tipo === "indirectos") {
+      asigInd += v
+      addRef("indirectos", numFactura)
+    } else if (a.tipo === "utilidad") {
+      asigUtil += v
+      addRef("utilidad", numFactura)
+    } else {
+      asigOtro += v
+      addRef("otros", numFactura)
+    }
   }
 
   // ── Avance general (ponderado) para clasificar indirectos/utilidad ──
@@ -283,6 +327,7 @@ export function calcularAuditoria(e: EntradaAuditoria): ResultadoAuditoria {
       diferencia: r2(facturado - contratado),
       estado: estadoDe(contratado, facturado, avance),
       avancePct: avance,
+      referencias: refs.get(clave) ?? [],
     })
   }
 
