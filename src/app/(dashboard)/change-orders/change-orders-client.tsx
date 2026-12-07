@@ -364,7 +364,14 @@ function ModalRegistrarChangeOrder({
   )
 
   const proyectoSel = proyectos.find((p) => p.id === proyectoId)
-  const margenPct = proyectoSel?.margen_co_pct ?? 0
+  // % editable por CO; null = usar el del proyecto (o el ya guardado al modificar)
+  const [margenTxt, setMargenTxt] = useState<string | null>(
+    editCO?.margen_pct_aplicado != null ? String(editCO.margen_pct_aplicado) : null
+  )
+  const margenDefecto = proyectoSel?.margen_co_pct ?? 0
+  const margenPct = margenTxt !== null && margenTxt !== "" && !isNaN(parseFloat(margenTxt))
+    ? parseFloat(margenTxt)
+    : margenTxt === "" ? 0 : margenDefecto
   const directoNum = parseFloat(costoDirecto) || 0
   // El % es sobre el precio total (no sobre el costo directo): total = directo / (1 - %)
   const margenNum = margenPct >= 100 ? 0 : directoNum / (1 - margenPct / 100) - directoNum
@@ -559,8 +566,21 @@ function ModalRegistrarChangeOrder({
                 <span>Costo directo</span>
                 <span className="font-medium text-slate-700">{formatMonto(directoNum)}</span>
               </div>
-              <div className="flex justify-between text-slate-500">
-                <span>Indirectos + Contingencia + Margen — {margenPct}%</span>
+              <div className="flex justify-between items-center text-slate-500 gap-2">
+                <span className="flex items-center gap-1.5">
+                  Indirectos + Contingencia + Margen —
+                  <input
+                    name="margen_pct"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="99.99"
+                    value={margenTxt ?? String(margenDefecto)}
+                    onChange={(e) => setMargenTxt(e.target.value)}
+                    className="w-16 border border-slate-200 rounded px-1.5 py-0.5 text-xs text-right bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                  %
+                </span>
                 <span className="font-medium text-slate-700">{formatMonto(margenNum)}</span>
               </div>
               <div className="flex justify-between pt-1 border-t border-slate-200 font-semibold text-slate-900">

@@ -109,8 +109,9 @@ export async function crearChangeOrder(formData: FormData): Promise<{ error?: st
     .eq("id", proyecto_id)
     .single()
 
-  const margen_pct_aplicado = proyecto?.margen_co_pct ?? 0
-  const costo_margen = isNaN(costo_directo) ? 0 : margen_pct_aplicado >= 100 ? 0 : Math.round((costo_directo / (1 - margen_pct_aplicado / 100) - costo_directo) * 100) / 100
+  const margen_pct_aplicado = leerMargenPct(formData, proyecto?.margen_co_pct ?? 0)
+  if (margen_pct_aplicado < 0 || margen_pct_aplicado >= 100) return { error: "El % de margen debe estar entre 0 y 99.99" }
+  const costo_margen = isNaN(costo_directo) ? 0 : Math.round((costo_directo / (1 - margen_pct_aplicado / 100) - costo_directo) * 100) / 100
   const impacto_costo = (isNaN(costo_directo) ? 0 : costo_directo) + costo_margen
 
   const impactoDiasRaw = formData.get("impacto_dias") as string
@@ -148,6 +149,14 @@ export async function crearChangeOrder(formData: FormData): Promise<{ error?: st
 
   revalidatePath("/change-orders")
   return {}
+}
+
+// % de margen enviado por el usuario; si no viene, el del proyecto.
+function leerMargenPct(formData: FormData, defecto: number): number {
+  const raw = formData.get("margen_pct") as string | null
+  if (raw === null || raw === "") return defecto
+  const n = parseFloat(raw)
+  return isNaN(n) ? defecto : Math.round(n * 100) / 100
 }
 
 async function verificarPermisoGestion(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -209,8 +218,9 @@ export async function actualizarChangeOrder(id: string, formData: FormData): Pro
     .eq("id", co.proyecto_id)
     .single()
 
-  const margen_pct_aplicado = proyecto?.margen_co_pct ?? 0
-  const costo_margen = isNaN(costo_directo) ? 0 : margen_pct_aplicado >= 100 ? 0 : Math.round((costo_directo / (1 - margen_pct_aplicado / 100) - costo_directo) * 100) / 100
+  const margen_pct_aplicado = leerMargenPct(formData, proyecto?.margen_co_pct ?? 0)
+  if (margen_pct_aplicado < 0 || margen_pct_aplicado >= 100) return { error: "El % de margen debe estar entre 0 y 99.99" }
+  const costo_margen = isNaN(costo_directo) ? 0 : Math.round((costo_directo / (1 - margen_pct_aplicado / 100) - costo_directo) * 100) / 100
   const impacto_costo = (isNaN(costo_directo) ? 0 : costo_directo) + costo_margen
 
   const impactoDiasRaw = formData.get("impacto_dias") as string
