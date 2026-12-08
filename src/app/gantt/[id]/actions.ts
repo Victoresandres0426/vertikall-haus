@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import { ejecutarMotorDiario } from "@/lib/engine/motor"
-import type { TipoDependencia } from "@/lib/engine/cpm"
+import { diasHabilesEntre, type TipoDependencia } from "@/lib/engine/cpm"
 
 const ROLES_RECALCULAN = ["project_manager", "administrador", "dueno", "superadmin"]
 
@@ -119,9 +119,12 @@ export async function actualizarFechasActividad(
     return { error: "La fecha de fin no puede ser anterior a la de inicio" }
   }
 
-  const inicio = new Date(nuevas.fecha_inicio_plan + "T00:00:00")
-  const fin = new Date(nuevas.fecha_fin_plan + "T00:00:00")
-  const duracionDias = Math.max(1, Math.round((fin.getTime() - inicio.getTime()) / 86400000) + 1)
+  // Misma convención que el cálculo de ruta crítica (cpm.ts): duración =
+  // días HÁBILES entre inicio y fin. Antes se guardaba en días de calendario
+  // (+1), y al recalcular el motor deshacía el cambio de duración.
+  const inicio = new Date(nuevas.fecha_inicio_plan)
+  const fin = new Date(nuevas.fecha_fin_plan)
+  const duracionDias = Math.max(1, diasHabilesEntre(inicio, fin))
 
   const { data: act, error } = await supabase
     .from("actividades")

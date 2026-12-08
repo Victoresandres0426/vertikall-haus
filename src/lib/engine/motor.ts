@@ -16,7 +16,7 @@ import { evaluarCronograma, evaluarCosto, type ActividadParaMotor } from "./regl
 import { calcularIIDP, calcularTendencia, type IIDPInputs } from "./iidp"
 import { agregarRendimiento, type ActividadPlanRendimiento, type TrabajadorDia } from "./rendimiento"
 import { umbralesDesdeConfig, pesosDesdeConfig, type ConfiguracionEmpresa } from "./types"
-import { calcularRutaCritica, type ActividadCPM, type DependenciaCPM } from "./cpm"
+import { calcularRutaCritica, diasHabilesEntre, sumarDiasHabiles, type ActividadCPM, type DependenciaCPM } from "./cpm"
 import { procesarEnLotes } from "@/lib/utils"
 import { revalidatePath } from "next/cache"
 import {
@@ -186,9 +186,22 @@ export async function ejecutarMotorDiario(
         // vuelta en fecha_inicio_plan/fecha_fin_plan para que el
         // cronograma completo (Gantt, alertas, etc.) quede consistente,
         // no solo el indicador es_critica/holgura.
+        // Si el inicio no se movió, se respetan las fechas que puso el usuario
+        // (p. ej. al acortar/alargar una barra en el Gantt). Si el inicio sí se
+        // movió por una predecesora, el fin se corre conservando la duración
+        // hábil que tenía la actividad.
+        let inicioFinal = a.fecha_inicio_plan
+        let finFinal = a.fecha_fin_plan
+        if (puedeReprogramar && a.fecha_inicio_plan !== r.fecha_inicio_calculada) {
+          inicioFinal = r.fecha_inicio_calculada
+          const spanHabil = Math.max(
+            0,
+            diasHabilesEntre(new Date(String(a.fecha_inicio_plan).slice(0, 10)), new Date(String(a.fecha_fin_plan).slice(0, 10)))
+          )
+          finFinal = sumarDiasHabiles(new Date(r.fecha_inicio_calculada), spanHabil).toISOString().slice(0, 10)
+        }
         const fechaCambio =
-          puedeReprogramar &&
-          (a.fecha_inicio_plan !== r.fecha_inicio_calculada || a.fecha_fin_plan !== r.fecha_fin_calculada)
+          puedeReprogramar && (a.fecha_inicio_plan !== inicioFinal || a.fecha_fin_plan !== finFinal)
         const cambioEstado = a.es_critica !== r.es_critica
         const holguraCambio = holguraAnteriorPorId.get(a.id) !== r.holgura_dias
 
@@ -196,8 +209,8 @@ export async function ejecutarMotorDiario(
         // (más abajo) usen los valores recién calculados, no los viejos.
         a.es_critica = r.es_critica
         if (puedeReprogramar) {
-          a.fecha_inicio_plan = r.fecha_inicio_calculada
-          a.fecha_fin_plan = r.fecha_fin_calculada
+          a.fecha_inicio_plan = inicioFinal
+          a.fecha_fin_plan = finFinal
         }
 
         if (!cambioEstado && !fechaCambio && !holguraCambio) continue // nada que guardar
@@ -212,7 +225,7 @@ export async function ejecutarMotorDiario(
             cambios: {
               es_critica: r.es_critica,
               holgura_dias: r.holgura_dias,
-              ...(fechaCambio ? { fecha_inicio_plan: r.fecha_inicio_calculada, fecha_fin_plan: r.fecha_fin_calculada } : {}),
+              ...(fechaCambio ? { fecha_inicio_plan: inicioFinal, fecha_fin_plan: finFinal } : {}),
             },
           })
         } else {

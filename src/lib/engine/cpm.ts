@@ -63,7 +63,7 @@ function esFinDeSemana(d: Date): boolean {
 // que el cálculo de ruta crítica sea consistente con el resto de la
 // app: el Gantt ya marca los fines de semana como no laborables, y el
 // importador de Excel también los salta al convertir offsets a fechas.
-function diasHabilesEntre(a: Date, b: Date): number {
+export function diasHabilesEntre(a: Date, b: Date): number {
   if (a.getTime() === b.getTime()) return 0
   const paso = b.getTime() > a.getTime() ? 1 : -1
   let cur = new Date(a)
@@ -77,7 +77,7 @@ function diasHabilesEntre(a: Date, b: Date): number {
 
 // Suma (o resta, si n es negativo) N días hábiles a una fecha, saltando
 // fines de semana -- es la inversa de diasHabilesEntre.
-function sumarDiasHabiles(fecha: Date, n: number): Date {
+export function sumarDiasHabiles(fecha: Date, n: number): Date {
   let cur = new Date(fecha)
   // Redondear es obligatorio: el loop de abajo resta 1 en cada vuelta
   // hasta llegar EXACTO a 0 -- con un valor no entero jamás lo toca y
