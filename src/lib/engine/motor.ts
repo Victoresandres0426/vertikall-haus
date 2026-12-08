@@ -18,6 +18,7 @@ import { agregarRendimiento, type ActividadPlanRendimiento, type TrabajadorDia }
 import { umbralesDesdeConfig, pesosDesdeConfig, type ConfiguracionEmpresa } from "./types"
 import { calcularRutaCritica, type ActividadCPM, type DependenciaCPM } from "./cpm"
 import { procesarEnLotes } from "@/lib/utils"
+import { revalidatePath } from "next/cache"
 import {
   evaluarDecision,
   mejorAlternativaConocida,
@@ -265,6 +266,15 @@ export async function ejecutarMotorDiario(
         .update({ fecha_fin_forecast: forecast })
         .eq("id", proyectoId)
       if (errFc) errores.push(`Error guardando fin estimado: ${errFc.message}`)
+      else {
+        try {
+          revalidatePath(`/proyectos/${proyectoId}`)
+          revalidatePath("/proyectos")
+          revalidatePath("/dashboard")
+        } catch {
+          // fuera de un contexto de servidor de Next (ej. script): se ignora
+        }
+      }
     }
   } catch (e) {
     errores.push(`Error calculando fin estimado: ${e instanceof Error ? e.message : String(e)}`)
