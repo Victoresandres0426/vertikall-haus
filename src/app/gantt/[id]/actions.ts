@@ -142,6 +142,7 @@ export async function actualizarFechasActividad(
     console.error("Motor de reglas (tras mover barra de Gantt) terminó con errores:", motor.errores)
   }
 
+  revalidatePath(`/proyectos/${act.proyecto_id}`)
   revalidatePath(`/gantt/${act.proyecto_id}`)
   revalidatePath(`/gantt/${act.proyecto_id}/editar`)
   revalidatePath("/actividades")

@@ -237,6 +237,39 @@ export async function ejecutarMotorDiario(
     errores.push(`Error calculando ruta crítica: ${e instanceof Error ? e.message : String(e)}`)
   }
 
+  // ── 2c. Fin estimado (forecast) del proyecto = la fecha de fin más
+  // tardía entre sus actividades activas, ya con el cronograma recalculado.
+  try {
+    // Para actividades críticas en curso y atrasadas se proyecta el fin según
+    // su ritmo real (avance / días transcurridos); si no, se usa la fecha plan.
+    const DIA = 86400000
+    const hoyMs = new Date(hoyISO(fecha) + "T00:00:00Z").getTime()
+    const finales = actividades
+      .filter((a) => a.estado !== "cancelada" && a.fecha_fin_plan)
+      .map((a) => {
+        const finPlan = String(a.fecha_fin_plan).slice(0, 10)
+        if (!a.es_critica || a.estado === "completada" || a.avance_porcentaje >= 100 || !a.fecha_inicio_plan) return finPlan
+        const finPlanMs = new Date(finPlan + "T00:00:00Z").getTime()
+        const inicioMs = new Date(String(a.fecha_inicio_plan).slice(0, 10) + "T00:00:00Z").getTime()
+        if (hoyMs <= inicioMs || hoyMs <= finPlanMs) return finPlan // aún no hay atraso medible
+        const transcurridos = Math.max(1, Math.round((hoyMs - inicioMs) / DIA))
+        const ritmo = a.avance_porcentaje / transcurridos // % por día
+        const restantes = ritmo > 0 ? Math.ceil((100 - a.avance_porcentaje) / ritmo) : transcurridos
+        const proyectado = new Date(hoyMs + restantes * DIA).toISOString().slice(0, 10)
+        return proyectado > finPlan ? proyectado : finPlan
+      })
+    if (finales.length > 0) {
+      const forecast = finales.reduce((m, f) => (f > m ? f : m))
+      const { error: errFc } = await supabase
+        .from("proyectos")
+        .update({ fecha_fin_forecast: forecast })
+        .eq("id", proyectoId)
+      if (errFc) errores.push(`Error guardando fin estimado: ${errFc.message}`)
+    }
+  } catch (e) {
+    errores.push(`Error calculando fin estimado: ${e instanceof Error ? e.message : String(e)}`)
+  }
+
   // ── 3. Señales cualitativas del reporte de hoy (incidencias/bloqueos) ─
   const { data: reporteHoy } = await supabase
     .from("reportes_diarios")
