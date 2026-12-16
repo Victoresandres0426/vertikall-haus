@@ -321,11 +321,19 @@ async function getData(id: string) {
   // Archivos del proyecto (requiere migración 037; si no existe, no rompe la página)
   let archivos: ArchivoProyecto[] = []
   try {
-    const archivosRes = await supabase
+    let archivosRes = await supabase
       .from("proyecto_archivos")
-      .select("id, categoria, nombre_archivo, storage_path, tamano_bytes, subido_por, created_at, perfiles_usuario ( nombre_completo )")
+      .select("id, categoria, nombre_archivo, storage_path, tamano_bytes, subido_por, created_at, proceso_id, perfiles_usuario ( nombre_completo )")
       .eq("proyecto_id", id)
       .order("created_at", { ascending: false })
+    if (archivosRes.error) {
+      // migración 166 (proceso_id) aún no aplicada: se carga sin división
+      archivosRes = await supabase
+        .from("proyecto_archivos")
+        .select("id, categoria, nombre_archivo, storage_path, tamano_bytes, subido_por, created_at, perfiles_usuario ( nombre_completo )")
+        .eq("proyecto_id", id)
+        .order("created_at", { ascending: false })
+    }
     if (!archivosRes.error && archivosRes.data) {
       archivos = (archivosRes.data as any[]).map((a) => ({
         id: a.id,
@@ -336,6 +344,7 @@ async function getData(id: string) {
         subido_por: a.subido_por,
         subido_por_nombre: a.perfiles_usuario?.nombre_completo ?? null,
         created_at: a.created_at,
+        proceso_id: a.proceso_id ?? null,
       }))
     }
   } catch { /* migración no aplicada aún */ }
@@ -908,6 +917,7 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
         <ArchivosProyecto
           proyectoId={proyecto.id}
           archivosIniciales={archivos}
+          divisiones={procesos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre }))}
           usuarioId={usuarioId}
           esDueno={esDueno}
         />

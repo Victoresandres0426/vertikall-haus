@@ -6,7 +6,7 @@ import {
   Trash2, File as FileIcon, Loader2, Share2,
 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
-import { registrarArchivoProyecto, eliminarArchivoProyecto } from "../actions"
+import { registrarArchivoProyecto, eliminarArchivoProyecto, moverArchivoADivision } from "../actions"
 import { cn } from "@/lib/utils"
 
 export type ArchivoProyecto = {
@@ -18,7 +18,10 @@ export type ArchivoProyecto = {
   subido_por: string | null
   subido_por_nombre: string | null
   created_at: string
+  proceso_id?: string | null
 }
+
+export type DivisionArchivo = { id: string; codigo: string; nombre: string }
 
 const CATEGORIAS = [
   { key: "planos", label: "Planos", icon: Ruler },
@@ -37,11 +40,13 @@ function formatBytes(bytes: number | null) {
 export function ArchivosProyecto({
   proyectoId,
   archivosIniciales,
+  divisiones = [],
   usuarioId,
   esDueno,
 }: {
   proyectoId: string
   archivosIniciales: ArchivoProyecto[]
+  divisiones?: DivisionArchivo[]
   usuarioId: string | null
   esDueno: boolean
 }) {
@@ -55,7 +60,28 @@ export function ArchivosProyecto({
   const [isPending, startTransition] = useTransition()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // Subcarpetas por división del presupuesto: solo en Planos y Fotos.
+  const [divisionSubida, setDivisionSubida] = useState("")
+  const [filtroDivision, setFiltroDivision] = useState<string>("todas") // "todas" | "sin" | id
+  const conDivisiones = (categoriaActiva === "planos" || categoriaActiva === "fotos") && divisiones.length > 0
+
   const archivosCategoria = archivos.filter((a) => a.categoria === categoriaActiva)
+  const cuentaPorDivision = (id: string | null) => archivosCategoria.filter((a) => (a.proceso_id ?? null) === id).length
+  const archivosVisibles = !conDivisiones || filtroDivision === "todas"
+    ? archivosCategoria
+    : archivosCategoria.filter((a) => (filtroDivision === "sin" ? !a.proceso_id : a.proceso_id === filtroDivision))
+  const nombreDivision = (id: string | null | undefined) => {
+    const d = divisiones.find((x) => x.id === id)
+    return d ? `${d.codigo ? d.codigo + " — " : ""}${d.nombre}` : "Sin división"
+  }
+
+  const handleMover = (archivo: ArchivoProyecto, procesoId: string) => {
+    startTransition(async () => {
+      const res = await moverArchivoADivision(archivo.id, procesoId || null, proyectoId)
+      if (res.error) setError(res.error)
+      else setArchivos((prev) => prev.map((a) => (a.id === archivo.id ? { ...a, proceso_id: procesoId || null } : a)))
+    })
+  }
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -77,7 +103,8 @@ export function ArchivosProyecto({
         continue
       }
 
-      const result = await registrarArchivoProyecto(proyectoId, categoriaActiva, path, file.name, file.size)
+      const procesoSel = conDivisiones && divisionSubida ? divisionSubida : null
+      const result = await registrarArchivoProyecto(proyectoId, categoriaActiva, path, file.name, file.size, procesoSel)
       if (result.error) {
         setError(result.error)
         continue
@@ -93,6 +120,7 @@ export function ArchivosProyecto({
             subido_por: usuarioId,
             subido_por_nombre: "Tú",
             created_at: new Date().toISOString(),
+            proceso_id: procesoSel,
           },
           ...prev,
         ])
@@ -195,6 +223,49 @@ export function ArchivosProyecto({
         })}
       </div>
 
+      {conDivisiones && (
+        <>
+          <div className="flex flex-wrap gap-1.5 mb-3">
+            {[
+              { key: "todas", label: "Todas", n: archivosCategoria.length },
+              ...divisiones.map((d) => ({ key: d.id, label: `${d.codigo ? d.codigo + " — " : ""}${d.nombre}`, n: cuentaPorDivision(d.id) })),
+              { key: "sin", label: "Sin división", n: cuentaPorDivision(null) },
+            ].map((c) => (
+              <button
+                key={c.key}
+                onClick={() => {
+                  setFiltroDivision(c.key)
+                  setDivisionSubida(c.key === "todas" || c.key === "sin" ? "" : c.key)
+                }}
+                className={cn(
+                  "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition-colors",
+                  filtroDivision === c.key
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                )}
+              >
+                <Folder className="h-3 w-3" />
+                {c.label}
+                <span className="opacity-60">({c.n})</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 mb-2 text-xs text-slate-500">
+            <span>Subir a la carpeta:</span>
+            <select
+              value={divisionSubida}
+              onChange={(e) => setDivisionSubida(e.target.value)}
+              className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white"
+            >
+              <option value="">Sin división</option>
+              {divisiones.map((d) => (
+                <option key={d.id} value={d.id}>{(d.codigo ? d.codigo + " — " : "") + d.nombre}</option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
+
       <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-lg py-4 mb-3 text-sm text-slate-500 hover:border-slate-300 hover:bg-slate-50 cursor-pointer transition-colors">
         {subiendo ? (
           <>
@@ -229,13 +300,13 @@ export function ArchivosProyecto({
         </div>
       )}
 
-      {archivosCategoria.length === 0 ? (
+      {archivosVisibles.length === 0 ? (
         <p className="text-sm text-slate-400 text-center py-6">
-          Sin archivos en esta categoría todavía.
+          {archivosCategoria.length === 0 ? "Sin archivos en esta categoría todavía." : "Esta carpeta está vacía."}
         </p>
       ) : (
         <div className="space-y-1.5">
-          {archivosCategoria.map((archivo) => (
+          {archivosVisibles.map((archivo) => (
             <div
               key={archivo.id}
               className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-50 group"
@@ -246,6 +317,7 @@ export function ArchivosProyecto({
                 <p className="text-xs text-slate-400">
                   {formatBytes(archivo.tamano_bytes)}
                   {archivo.subido_por_nombre && ` · ${archivo.subido_por_nombre}`}
+                  {conDivisiones && filtroDivision === "todas" && ` · ${nombreDivision(archivo.proceso_id)}`}
                   {" · "}
                   {new Date(archivo.created_at).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}
                 </p>
@@ -258,6 +330,20 @@ export function ArchivosProyecto({
               >
                 {descargando === archivo.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               </button>
+              {conDivisiones && (
+                <select
+                  value={archivo.proceso_id ?? ""}
+                  onChange={(e) => handleMover(archivo, e.target.value)}
+                  disabled={isPending}
+                  title="Mover a otra carpeta"
+                  className="w-28 shrink-0 border border-slate-200 rounded px-1 py-0.5 text-[11px] text-slate-500 bg-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                >
+                  <option value="">Sin división</option>
+                  {divisiones.map((d) => (
+                    <option key={d.id} value={d.id}>{(d.codigo ? d.codigo + " — " : "") + d.nombre}</option>
+                  ))}
+                </select>
+              )}
               <button
                 onClick={() => handleCompartir(archivo)}
                 disabled={compartiendo === archivo.id}

@@ -402,7 +402,8 @@ export async function registrarArchivoProyecto(
   categoria: string,
   storagePath: string,
   nombreArchivo: string,
-  tamanoBytes: number
+  tamanoBytes: number,
+  procesoId: string | null = null
 ): Promise<{ error?: string; id?: string }> {
   const supabase = await createClient()
 
@@ -421,17 +422,53 @@ export async function registrarArchivoProyecto(
       nombre_archivo: nombreArchivo,
       tamano_bytes: tamanoBytes,
       subido_por: user.id,
+      proceso_id: procesoId || null,
     })
     .select("id")
     .single()
 
   if (error) {
     console.error("registrarArchivoProyecto error:", error)
-    return { error: "Error al guardar el archivo." }
+    return {
+      error: error.message?.includes("proceso_id")
+        ? "Falta correr la migración 166 en Supabase."
+        : "Error al guardar el archivo.",
+    }
   }
 
   revalidatePath(`/proyectos/${proyectoId}`)
   return { id: data.id }
+}
+
+// Mueve un archivo a otra división del presupuesto (o a "sin división").
+export async function moverArchivoADivision(
+  archivoId: string,
+  procesoId: string | null,
+  proyectoId: string
+): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: "No autenticado" }
+
+  const { data, error } = await supabase
+    .from("proyecto_archivos")
+    .update({ proceso_id: procesoId || null })
+    .eq("id", archivoId)
+    .eq("proyecto_id", proyectoId)
+    .select("id")
+
+  if (error) {
+    console.error("moverArchivoADivision error:", error)
+    return {
+      error: error.message?.includes("proceso_id")
+        ? "Falta correr la migración 166 en Supabase."
+        : "No se pudo mover el archivo.",
+    }
+  }
+  if (!data || data.length === 0) return { error: "No tienes permiso para mover este archivo." }
+
+  revalidatePath(`/proyectos/${proyectoId}`)
+  return {}
 }
 
 export async function eliminarArchivoProyecto(
