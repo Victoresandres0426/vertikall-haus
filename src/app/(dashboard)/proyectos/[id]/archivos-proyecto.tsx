@@ -251,7 +251,7 @@ export function ArchivosProyecto({
             ))}
           </div>
           <div className="flex items-center gap-2 mb-2 text-xs text-slate-500">
-            <span>Subir a la carpeta:</span>
+            <span>Elige la carpeta antes de tomar o subir la foto:</span>
             <select
               value={divisionSubida}
               onChange={(e) => setDivisionSubida(e.target.value)}
@@ -266,6 +266,21 @@ export function ArchivosProyecto({
         </>
       )}
 
+      {categoriaActiva === "fotos" && (
+        <label className="flex sm:hidden items-center justify-center gap-2 bg-slate-900 text-white rounded-lg py-3 mb-2 text-sm cursor-pointer">
+          <Camera className="h-4 w-4" />
+          Tomar foto{conDivisiones ? ` (${nombreDivision(divisionSubida || null)})` : ""}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            disabled={subiendo}
+            onChange={(e) => { void handleUpload(e.target.files); e.target.value = "" }}
+          />
+        </label>
+      )}
+
       <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-lg py-4 mb-3 text-sm text-slate-500 hover:border-slate-300 hover:bg-slate-50 cursor-pointer transition-colors">
         {subiendo ? (
           <>
@@ -276,6 +291,7 @@ export function ArchivosProyecto({
           <>
             <Upload className="h-4 w-4" />
             Subir a {CATEGORIAS.find((c) => c.key === categoriaActiva)?.label}
+            {conDivisiones ? ` · ${nombreDivision(divisionSubida || null)}` : ""}
           </>
         )}
         <input
