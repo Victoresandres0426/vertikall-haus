@@ -321,7 +321,8 @@ async function getData(id: string) {
   // Archivos del proyecto (requiere migración 037; si no existe, no rompe la página)
   let archivos: ArchivoProyecto[] = []
   try {
-    let archivosRes = await supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let archivosRes: { data: any[] | null; error: unknown } = await supabase
       .from("proyecto_archivos")
       .select("id, categoria, nombre_archivo, storage_path, tamano_bytes, subido_por, created_at, proceso_id, perfiles_usuario ( nombre_completo )")
       .eq("proyecto_id", id)
