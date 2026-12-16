@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react"
 import {
   Ruler, Camera, FileText, Folder, Upload, Download,
-  Trash2, File as FileIcon, Loader2,
+  Trash2, File as FileIcon, Loader2, Share2,
 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { registrarArchivoProyecto, eliminarArchivoProyecto } from "../actions"
@@ -50,6 +50,8 @@ export function ArchivosProyecto({
   const [subiendo, setSubiendo] = useState(false)
   const [descargando, setDescargando] = useState<string | null>(null)
   const [error, setError] = useState("")
+  const [aviso, setAviso] = useState("")
+  const [compartiendo, setCompartiendo] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -113,6 +115,46 @@ export function ArchivosProyecto({
       return
     }
     window.open(data.signedUrl, "_blank")
+  }
+
+  // Comparte el ARCHIVO en sí (no un enlace) con el menú nativo del
+  // dispositivo (WhatsApp, correo, AirDrop, etc.). Si el navegador no
+  // permite compartir archivos, lo descarga para adjuntarlo a mano.
+  const handleCompartir = async (archivo: ArchivoProyecto) => {
+    setError("")
+    setAviso("")
+    setCompartiendo(archivo.id)
+    try {
+      const supabase = createClient()
+      const { data, error: urlError } = await supabase.storage
+        .from("proyecto-archivos")
+        .createSignedUrl(archivo.storage_path, 300)
+      if (urlError || !data) throw new Error("url")
+      const resp = await fetch(data.signedUrl)
+      if (!resp.ok) throw new Error("descarga")
+      const blob = await resp.blob()
+      const file = new File([blob], archivo.nombre_archivo, { type: blob.type || "application/octet-stream" })
+
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: archivo.nombre_archivo })
+          return
+        } catch (e) {
+          if (e instanceof DOMException && e.name === "AbortError") return // canceló
+          // otro error: se cae a la descarga
+        }
+      }
+      const a = document.createElement("a")
+      a.href = URL.createObjectURL(file)
+      a.download = archivo.nombre_archivo
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+      setAviso("Este navegador no permite compartir archivos directamente; se descargó para que lo adjuntes.")
+    } catch {
+      setError("No se pudo preparar el archivo para compartir.")
+    } finally {
+      setCompartiendo(null)
+    }
   }
 
   const handleEliminar = (archivo: ArchivoProyecto) => {
@@ -181,6 +223,12 @@ export function ArchivosProyecto({
         </div>
       )}
 
+      {aviso && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-700 mb-3">
+          {aviso}
+        </div>
+      )}
+
       {archivosCategoria.length === 0 ? (
         <p className="text-sm text-slate-400 text-center py-6">
           Sin archivos en esta categoría todavía.
@@ -209,6 +257,14 @@ export function ArchivosProyecto({
                 title="Descargar"
               >
                 {descargando === archivo.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              </button>
+              <button
+                onClick={() => handleCompartir(archivo)}
+                disabled={compartiendo === archivo.id}
+                className="text-slate-400 hover:text-slate-700 disabled:opacity-50 shrink-0"
+                title="Compartir archivo"
+              >
+                {compartiendo === archivo.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
               </button>
               {esDueno && (
                 <button
