@@ -28,6 +28,12 @@ import { AvanceChart, type PuntoAvance } from "@/app/portal-cliente/avance-chart
 
 // ── Tipos ────────────────────────────────────────────────────
 
+type SubcontratoProyecto = {
+  id: string; alcance: string; monto_contrato: number
+  fecha_inicio: string | null; fecha_fin: string | null; estado: string
+  compania: string; especialidad: string | null; contacto: string | null; telefono: string | null
+}
+
 type Proyecto = {
   id: string; codigo: string; nombre: string; cliente: string | null
   cliente_email: string | null
@@ -350,6 +356,30 @@ async function getData(id: string) {
     }
   } catch { /* migración no aplicada aún */ }
 
+  // Subcontratistas con contrato en este proyecto (RLS: solo roles de gestión los ven)
+  let subcontratos: SubcontratoProyecto[] = []
+  try {
+    const { data: subs, error: errSubs } = await supabase
+      .from("subcontratos")
+      .select("id, alcance, monto_contrato, fecha_inicio, fecha_fin, estado, subcontratistas ( nombre_compania, especialidad, contacto_nombre, telefono )")
+      .eq("proyecto_id", id)
+      .order("created_at", { ascending: false })
+    if (!errSubs && subs) {
+      subcontratos = (subs as any[]).map((s) => ({
+        id: s.id,
+        alcance: s.alcance ?? "",
+        monto_contrato: Number(s.monto_contrato ?? 0),
+        fecha_inicio: s.fecha_inicio ?? null,
+        fecha_fin: s.fecha_fin ?? null,
+        estado: s.estado ?? "borrador",
+        compania: s.subcontratistas?.nombre_compania ?? "—",
+        especialidad: s.subcontratistas?.especialidad ?? null,
+        contacto: s.subcontratistas?.contacto_nombre ?? null,
+        telefono: s.subcontratistas?.telefono ?? null,
+      }))
+    }
+  } catch { /* sin acceso o tabla no disponible */ }
+
   // Productividad "en vivo": el snapshot más reciente POR FECHA (iidp[0])
   // puede quedarse con un score_productividad viejo si lo último que se
   // editó fue un reporte de un día PASADO (vía historial) -- solo ese día
@@ -420,6 +450,7 @@ async function getData(id: string) {
     puedeGestionarAcceso,
     puedeSalvar,
     salvaDescargadaAt,
+    subcontratos,
   }
 }
 
@@ -480,7 +511,7 @@ function TendIcon({ t }: { t: string | null }) {
 
 export default async function ProyectoDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { proyecto, historico, archivos, usuarioId, procesos, iidp, alertas, changeOrders, costos, presupuestoPorTipo, qrToken, asistenciaHoy, esDueno, equipoAuth, equipoDisponibles, puedeGestionarEquipo, puedeEditarCliente, usuariosAsignados, usuariosDisponibles, puedeGestionarAcceso, puedeSalvar, salvaDescargadaAt } = await getData(id)
+  const { proyecto, historico, archivos, usuarioId, procesos, iidp, alertas, changeOrders, costos, presupuestoPorTipo, qrToken, asistenciaHoy, esDueno, equipoAuth, equipoDisponibles, puedeGestionarEquipo, puedeEditarCliente, usuariosAsignados, usuariosDisponibles, puedeGestionarAcceso, puedeSalvar, salvaDescargadaAt, subcontratos } = await getData(id)
 
   const ultimoIIDP = iidp[0] ?? null
 
@@ -905,6 +936,46 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
           disponibles={equipoDisponibles}
           puedeGestionar={puedeGestionarEquipo}
         />
+
+        {/* ── Subcontratistas del proyecto ── */}
+        {(subcontratos.length > 0 || esDueno) && (
+          <section>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                <Users className="h-4 w-4 text-slate-400" /> Subcontratistas
+                <span className="text-xs font-normal text-slate-400">· {subcontratos.length} contrato{subcontratos.length === 1 ? "" : "s"}</span>
+              </h2>
+              <Link href="/subcontratistas" className="text-xs text-blue-600 hover:underline">Gestionar contratos</Link>
+            </div>
+            {subcontratos.length === 0 ? (
+              <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl p-5">
+                Ningún subcontratista tiene contrato en este proyecto todavía. Créalo en Subcontratistas → Contratos → Nuevo contrato.
+              </p>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+                {subcontratos.map((s) => (
+                  <div key={s.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800">
+                        {s.compania}
+                        {s.especialidad && <span className="ml-2 text-xs font-normal text-slate-400">{s.especialidad}</span>}
+                      </p>
+                      {s.alcance && <p className="text-xs text-slate-500 truncate">{s.alcance}</p>}
+                      <p className="text-xs text-slate-400">
+                        {[s.contacto, s.telefono].filter(Boolean).join(" · ")}
+                        {(s.fecha_inicio || s.fecha_fin) && ` · ${formatDate(s.fecha_inicio)} → ${formatDate(s.fecha_fin)}`}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-semibold text-slate-800">${s.monto_contrato.toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
+                      <p className="text-[11px] text-slate-400 capitalize">{s.estado}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* ── Acceso de capataz/PM a este proyecto ── */}
         <AccesoProyecto
