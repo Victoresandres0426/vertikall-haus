@@ -29,7 +29,9 @@ MENÚ (panel interno)
 PERSONAL, EQUIPO Y SUBCONTRATISTAS
 - "Equipo autorizado en obra" (ficha del proyecto) es SOLO para personal propio (capataz, carpintero, finishero…): se agregan con el botón "Agregar trabajador". Los subcontratistas NO aparecen ahí.
 - Subcontratistas (menú lateral): se registra la compañía (contacto, oficio, seguro, W-9, documentos). Para ligarlo a un proyecto se crea un CONTRATO: en la tarjeta del subcontratista abrir "Contratos" → "Nuevo contrato", elegir proyecto, monto y las actividades que cubre. Los contratos activos suman su monto en la tarjeta.
-- El acceso de un subcontratista al portal (solo ve los planos) se da con una cuenta de usuario con rol subcontratista asignada al proyecto.
+- El acceso de un subcontratista al portal se da en Configuración → Invitar usuario, rol "Subcontratista": se elige el proyecto Y la compañía subcontratista (sin la compañía no puede facturar). Ve cronograma, reportes, fotos, planos (solo lectura), bitácora y "Mis facturas".
+- FACTURAS DE SUBCONTRATISTAS: el subcontratista entra a su portal → "Mis facturas" → "Nueva factura": elige su contrato activo, número, fecha, conceptos con monto y adjunta su PDF/foto; puede guardar borrador o enviar. El dueño/administrador ve un aviso en Subcontratistas y un número rojo en el botón "Facturas" del contrato; ahí aprueba (con % de retención) o rechaza con motivo (el subcontratista lo ve, corrige y reenvía). Una factura aprobada admite pagos parciales (monto, fecha, método, referencia) y muestra el saldo. La retención (%) se define por contrato en el contrato (campo "Retención de cada factura") y se puede liberar después con "Liberar retención". El resumen por contrato muestra contratado, facturado, pagado, por pagar, sin facturar y retención.
+- Factura recibida por correo o WhatsApp: en Subcontratistas → Contratos → Facturas → "Subir factura recibida" (número, fecha, monto, retención, adjuntar archivo). Queda ya aprobada y lista para registrar pagos.
 - "Acceso de capataz / PM" (ficha del proyecto): define qué capataces y project managers pueden ver y operar ese proyecto.
 
 CRONOGRAMA (Gantt)

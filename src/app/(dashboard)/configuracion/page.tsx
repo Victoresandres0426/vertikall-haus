@@ -92,12 +92,25 @@ async function getData() {
     .eq("activo", true)
     .order("codigo")
 
+  // Compañías subcontratistas (para ligar la cuenta de portal al invitar)
+  let subcontratistas: { id: string; nombre_compania: string }[] = []
+  try {
+    const { data: subs } = await supabase
+      .from("subcontratistas")
+      .select("id, nombre_compania")
+      .eq("empresa_id", perfil.empresa_id)
+      .eq("activo", true)
+      .order("nombre_compania")
+    subcontratistas = (subs ?? []) as { id: string; nombre_compania: string }[]
+  } catch { /* migración 152 no aplicada */ }
+
   return {
     empresa: empresa as Empresa,
     perfil: perfil as Perfil & { empresa_id: string },
     equipo: (equipo ?? []) as MiembroEquipo[],
     invitaciones: (invitaciones ?? []) as Invitacion[],
     proyectos: (proyectos ?? []) as { id: string; codigo: string; nombre: string }[],
+    subcontratistas,
   }
 }
 
@@ -120,7 +133,7 @@ const rolColor: Record<string, string> = {
 }
 
 export default async function ConfiguracionPage() {
-  const { empresa, perfil, equipo, invitaciones, proyectos } = await getData()
+  const { empresa, perfil, equipo, invitaciones, proyectos, subcontratistas } = await getData()
   const puedeInvitar = ["dueno", "superadmin", "administrador"].includes(perfil.rol)
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://vertikall-haus.vercel.app"
 
@@ -248,7 +261,7 @@ export default async function ConfiguracionPage() {
             <h2 className="text-sm font-semibold text-slate-700">Equipo</h2>
             <span className="text-xs text-slate-400">· {equipo.length} usuarios</span>
             <div className="ml-auto">
-              <InvitarUsuarioButton appUrl={appUrl} puedeInvitar={puedeInvitar} proyectos={proyectos} />
+              <InvitarUsuarioButton appUrl={appUrl} puedeInvitar={puedeInvitar} proyectos={proyectos} subcontratistas={subcontratistas} />
             </div>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

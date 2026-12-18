@@ -43,6 +43,7 @@ export type SubcontratoInput = {
   fecha_fin: string | null
   estado: "borrador" | "activo" | "completado" | "cancelado"
   notas: string | null
+  retencion_pct?: number // % que se retiene de cada factura (migración 168)
 }
 
 async function acceso() {
@@ -147,6 +148,9 @@ function validarContrato(i: SubcontratoInput): string | null {
   if (!i.alcance?.trim()) return "El alcance del contrato es obligatorio"
   if (!Number.isFinite(i.monto_contrato) || i.monto_contrato < 0) return "Monto inválido"
   if (i.fecha_inicio && i.fecha_fin && i.fecha_fin < i.fecha_inicio) return "La fecha fin es anterior al inicio"
+  if (i.retencion_pct !== undefined && (!Number.isFinite(i.retencion_pct) || i.retencion_pct < 0 || i.retencion_pct >= 100)) {
+    return "La retención debe estar entre 0 y 99.99%"
+  }
   return null
 }
 
@@ -170,6 +174,7 @@ export async function crearSubcontrato(
       fecha_fin: input.fecha_fin || null,
       estado: input.estado,
       notas: input.notas?.trim() || null,
+      ...(input.retencion_pct !== undefined ? { retencion_pct: input.retencion_pct } : {}),
     })
     .select("id")
     .single()
@@ -208,6 +213,7 @@ export async function actualizarSubcontrato(
       fecha_fin: input.fecha_fin || null,
       estado: input.estado,
       notas: input.notas?.trim() || null,
+      ...(input.retencion_pct !== undefined ? { retencion_pct: input.retencion_pct } : {}),
     })
     .eq("id", id)
   if (error) {

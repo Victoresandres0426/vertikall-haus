@@ -75,7 +75,17 @@ function CopyButton({ text, label = "Copiar" }: { text: string; label?: string }
   )
 }
 
-export function InvitarUsuarioButton({ appUrl, puedeInvitar, proyectos = [] }: { appUrl: string; puedeInvitar: boolean; proyectos?: Proyecto[] }) {
+export function InvitarUsuarioButton({
+  appUrl,
+  puedeInvitar,
+  proyectos = [],
+  subcontratistas = [],
+}: {
+  appUrl: string
+  puedeInvitar: boolean
+  proyectos?: Proyecto[]
+  subcontratistas?: { id: string; nombre_compania: string }[]
+}) {
   const [open, setOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [result, setResult] = useState<{ token?: string; email?: string; error?: string } | null>(null)
@@ -191,6 +201,28 @@ export function InvitarUsuarioButton({ appUrl, puedeInvitar, proyectos = [] }: {
                           : rolSeleccionado === "colaborador_externo"
                             ? "Verá lo mismo que el cliente (avance, fotos, reportes, planos), pero no facturación. Puede subir planos y documentos."
                             : "Verá cronograma, reportes, fotos, planos (solo lectura) y bitácora -- no facturación ni el resto de archivos. Puede escribir en la bitácora."}
+                      </p>
+                    </div>
+                  )}
+
+                  {rolSeleccionado === "subcontratista" && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Compañía subcontratista
+                      </label>
+                      <select
+                        name="subcontratista_id"
+                        required
+                        defaultValue=""
+                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
+                      >
+                        <option value="" disabled>Selecciona la compañía</option>
+                        {subcontratistas.map((s) => (
+                          <option key={s.id} value={s.id}>{s.nombre_compania}</option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Con esto podrá elaborar y enviar facturas de sus contratos en el proyecto. Si no aparece, regístrala primero en Subcontratistas.
                       </p>
                     </div>
                   )}

@@ -17,6 +17,7 @@ export async function invitarUsuario(formData: FormData): Promise<{ error?: stri
   const rol = formData.get("rol") as string
   const proyectoId = (formData.get("proyecto_id") as string)?.trim() || null
   const tituloColaborador = (formData.get("titulo_colaborador") as string)?.trim() || null
+  const subcontratistaId = (formData.get("subcontratista_id") as string)?.trim() || null
 
   if (!email || !nombre || !rol) return { error: "Todos los campos son requeridos" }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Email inválido" }
@@ -53,6 +54,18 @@ export async function invitarUsuario(formData: FormData): Promise<{ error?: stri
     if (!proyecto) return { error: "Proyecto no válido" }
   }
 
+  // Subcontratista: debe venir ligado a una compañía de su empresa
+  if (rol === "subcontratista") {
+    if (!subcontratistaId) return { error: "Selecciona la compañía subcontratista" }
+    const { data: comp } = await supabase
+      .from("subcontratistas")
+      .select("id")
+      .eq("id", subcontratistaId)
+      .eq("empresa_id", perfil.empresa_id)
+      .single()
+    if (!comp) return { error: "Compañía subcontratista no válida" }
+  }
+
   // Verificar que el email no esté ya registrado
   const { data: yaExiste } = await supabase
     .from("perfiles_usuario")
@@ -79,6 +92,7 @@ export async function invitarUsuario(formData: FormData): Promise<{ error?: stri
       rol,
       proyecto_id: ROLES_PORTAL.includes(rol as typeof ROLES_PORTAL[number]) ? proyectoId : null,
       titulo_colaborador: (rol === "colaborador_externo" || rol === "subcontratista") ? tituloColaborador : null,
+      subcontratista_id: rol === "subcontratista" ? subcontratistaId : null,
       created_by: user.id,
     })
     .select("token")

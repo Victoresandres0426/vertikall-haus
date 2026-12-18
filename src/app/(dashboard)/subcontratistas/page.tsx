@@ -28,13 +28,30 @@ export default async function SubcontratistasPage() {
     .single()
   if (!perfil || !ROLES_GESTION.includes(perfil.rol)) redirect("/sin-acceso")
 
-  const [{ data: subs }, { data: contratos }, { data: proyectos }, { data: actividades }, { data: asignaciones }, { data: documentos }] =
+  // Contratos: con retencion_pct (migración 168); si aún no existe la columna, sin ella
+  let contratosRes = await supabase
+    .from("subcontratos")
+    .select("id, subcontratista_id, proyecto_id, alcance, monto_contrato, fecha_inicio, fecha_fin, estado, notas, retencion_pct")
+    .order("created_at", { ascending: false })
+  if (contratosRes.error) {
+    contratosRes = await supabase
+      .from("subcontratos")
+      .select("id, subcontratista_id, proyecto_id, alcance, monto_contrato, fecha_inicio, fecha_fin, estado, notas")
+      .order("created_at", { ascending: false }) as typeof contratosRes
+  }
+
+  // Facturas enviadas por los subcontratistas que esperan aprobación
+  const pendientesPorContrato: Record<string, number> = {}
+  try {
+    const { data: pend } = await supabase.from("subcontrato_facturas").select("subcontrato_id").eq("estado", "enviada")
+    for (const p of (pend ?? []) as { subcontrato_id: string }[]) {
+      pendientesPorContrato[p.subcontrato_id] = (pendientesPorContrato[p.subcontrato_id] ?? 0) + 1
+    }
+  } catch { /* migración 168 no aplicada */ }
+
+  const [{ data: subs }, { data: proyectos }, { data: actividades }, { data: asignaciones }, { data: documentos }] =
     await Promise.all([
       supabase.from("subcontratistas").select("*").eq("empresa_id", perfil.empresa_id).order("nombre_compania"),
-      supabase
-        .from("subcontratos")
-        .select("id, subcontratista_id, proyecto_id, alcance, monto_contrato, fecha_inicio, fecha_fin, estado, notas")
-        .order("created_at", { ascending: false }),
       supabase
         .from("proyectos")
         .select("id, codigo, nombre")
@@ -60,9 +77,10 @@ export default async function SubcontratistasPage() {
     actPorContrato.set(a.subcontrato_id, arr)
   }
 
-  const contratosConActs: Subcontrato[] = ((contratos ?? []) as Omit<Subcontrato, "actividad_ids">[]).map((c) => ({
+  const contratosConActs: Subcontrato[] = ((contratosRes.data ?? []) as unknown as Omit<Subcontrato, "actividad_ids">[]).map((c) => ({
     ...c,
     monto_contrato: Number(c.monto_contrato ?? 0),
+    retencion_pct: Number(c.retencion_pct ?? 0),
     actividad_ids: actPorContrato.get(c.id) ?? [],
   }))
 
@@ -82,6 +100,8 @@ export default async function SubcontratistasPage() {
         documentos={(documentos ?? []) as DocumentoSub[]}
         empresaId={perfil.empresa_id}
         puedeBorrar={ROLES_BORRAN.includes(perfil.rol)}
+        puedeFacturas={ROLES_BORRAN.includes(perfil.rol)}
+        pendientesPorContrato={pendientesPorContrato}
       />
     </div>
   )

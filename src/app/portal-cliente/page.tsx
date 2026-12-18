@@ -67,7 +67,16 @@ export default async function PortalClientePage() {
           icono: FolderOpen,
           titulo: esSubcontratista ? tf.planos : tf.archivos,
           sub: esSubcontratista ? tf.verPlanos : tf.verArchivos,
-        }]
+        },
+        ...(esSubcontratista
+          ? [{
+              href: "/portal-cliente/mis-facturas",
+              clave: "mis_facturas",
+              icono: Receipt,
+              titulo: facturaEnIngles ? "My invoices" : "Mis facturas",
+              sub: facturaEnIngles ? "Create and send invoices, track payments" : "Elabora y envía facturas, sigue tus pagos",
+            }]
+          : [])]
       : [
           { href: "/portal-cliente/facturas", clave: "facturas", icono: Receipt, titulo: tf.facturas, sub: tf.verFacturas },
           { href: "/portal-cliente/change-orders", clave: "change_orders", icono: GitMerge, titulo: tf.changeOrders, sub: tf.verChangeOrders },

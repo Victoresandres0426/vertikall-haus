@@ -21,6 +21,7 @@ import {
   type TipoDocumento,
 } from "./actions"
 import { createClient } from "@/lib/supabase/client"
+import { FacturasContratoModal } from "./facturas-contrato-modal"
 
 export type Subcontratista = SubcontratistaInput & { id: string }
 export type Subcontrato = SubcontratoInput & { id: string; actividad_ids: string[] }
@@ -88,7 +89,11 @@ export function SubcontratistasClient({
   documentos,
   empresaId,
   puedeBorrar,
+  puedeFacturas = false,
+  pendientesPorContrato = {},
 }: {
+  puedeFacturas?: boolean
+  pendientesPorContrato?: Record<string, number>
   subcontratistas: Subcontratista[]
   contratos: Subcontrato[]
   proyectos: ProyectoOpcion[]
@@ -104,6 +109,8 @@ export function SubcontratistasClient({
   const [viendo, setViendo] = useState<Subcontratista | null>(null)
   const [docsDe, setDocsDe] = useState<Subcontratista | null>(null)
   const [contratoModal, setContratoModal] = useState<{ subcontratistaId: string; contrato: Subcontrato | null } | null>(null)
+  const [facturasModal, setFacturasModal] = useState<{ id: string; titulo: string } | null>(null)
+  const totalPendientes = Object.values(pendientesPorContrato).reduce((s, n) => s + n, 0)
   const [expandido, setExpandido] = useState<string | null>(null)
   const [importados, setImportados] = useState<FormularioLeido[] | null>(null)
   const [leyendo, setLeyendo] = useState(false)
@@ -145,6 +152,11 @@ export function SubcontratistasClient({
 
   return (
     <div className="p-6 space-y-5">
+      {puedeFacturas && totalPendientes > 0 && (
+        <div className="rounded-lg bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800">
+          Tienes <b>{totalPendientes}</b> factura{totalPendientes === 1 ? "" : "s"} de subcontratistas por revisar. Abre <b>Contratos</b> y pulsa <b>Facturas</b> (aparece con un número rojo) para aprobarla o rechazarla.
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
@@ -348,6 +360,19 @@ export function SubcontratistasClient({
                         </div>
                         <p className="text-sm font-semibold text-slate-900">{money(c.monto_contrato)}</p>
                         <div className="flex items-center gap-2">
+                          {puedeFacturas && (
+                            <button
+                              onClick={() => setFacturasModal({ id: c.id, titulo: `${s.nombre_compania} — ${nombreProyecto(c.proyecto_id)}` })}
+                              className="relative text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1 text-slate-600 hover:bg-slate-50"
+                            >
+                              Facturas
+                              {(pendientesPorContrato[c.id] ?? 0) > 0 && (
+                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+                                  {pendientesPorContrato[c.id]}
+                                </span>
+                              )}
+                            </button>
+                          )}
                           <button onClick={() => setContratoModal({ subcontratistaId: s.id, contrato: c })} className="text-slate-400 hover:text-slate-700">
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -406,6 +431,14 @@ export function SubcontratistasClient({
           onCambioDocs={() => router.refresh()}
           onClose={() => setEditando(null)}
           onGuardado={() => { setEditando(null); router.refresh() }}
+        />
+      )}
+      {facturasModal && (
+        <FacturasContratoModal
+          subcontratoId={facturasModal.id}
+          titulo={facturasModal.titulo}
+          onClose={() => setFacturasModal(null)}
+          onCambio={() => router.refresh()}
         />
       )}
       {contratoModal && (
@@ -1015,6 +1048,7 @@ function ModalContrato({
   const [monto, setMonto] = useState(String(contrato?.monto_contrato ?? ""))
   const [fechaInicio, setFechaInicio] = useState(contrato?.fecha_inicio ?? "")
   const [fechaFin, setFechaFin] = useState(contrato?.fecha_fin ?? "")
+  const [retencion, setRetencion] = useState(String(contrato?.retencion_pct ?? 0))
   const [estado, setEstado] = useState<Subcontrato["estado"]>(contrato?.estado ?? "borrador")
   const [notas, setNotas] = useState(contrato?.notas ?? "")
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set(contrato?.actividad_ids ?? []))
@@ -1058,6 +1092,7 @@ function ModalContrato({
       fecha_fin: fechaFin || null,
       estado,
       notas: notas || null,
+      retencion_pct: Number(retencion) || 0,
     }
     startTransition(async () => {
       const ids = Array.from(seleccion)
@@ -1086,6 +1121,9 @@ function ModalContrato({
             <select value={estado} onChange={(e) => setEstado(e.target.value as Subcontrato["estado"])} className={inputCls}>
               {Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
+          </Campo>
+          <Campo label="Retención de cada factura (%)">
+            <input type="number" min="0" max="99.99" step="0.01" value={retencion} onChange={(e) => setRetencion(e.target.value)} className={inputCls} />
           </Campo>
           <Campo label="Inicio"><input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} className={inputCls} /></Campo>
           <Campo label="Fin"><input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} className={inputCls} /></Campo>
