@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
+import { AyudaFlotante } from "@/components/ayuda/ayuda-flotante"
 import { VistaPreviaBanner } from "@/components/layout/vista-previa-banner"
 
 // Solo agrega el banner "Vista previa como ..." cuando el dueño está usando
@@ -17,6 +18,7 @@ export default async function PortalLayout({ children }: { children: React.React
     <>
       {rolPreview && <VistaPreviaBanner rol={rolPreview} />}
       {children}
+      <AyudaFlotante />
     </>
   )
 }

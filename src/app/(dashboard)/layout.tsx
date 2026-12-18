@@ -1,5 +1,6 @@
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { VistaPreviaBanner } from "@/components/layout/vista-previa-banner"
+import { AyudaFlotante } from "@/components/ayuda/ayuda-flotante"
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 
@@ -81,6 +82,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     >
       {perfil?.vistaPrevia && <VistaPreviaBanner rol={perfil.vistaPrevia.rol} />}
       {children}
+      <AyudaFlotante />
     </DashboardShell>
   )
 }
