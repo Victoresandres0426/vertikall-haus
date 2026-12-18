@@ -1,10 +1,11 @@
 import { PortalHeader } from "../portal-header"
 import { SinProyecto } from "../sin-proyecto"
 import { GaleriaFotos } from "../galeria-fotos"
+import { SubirFotosForm } from "./subir-fotos-form"
 import { cargarSesionCliente, obtenerProyectoCliente, marcarVistoSeccion, type Foto, t } from "../_shared"
 
 export default async function FotosClientePage() {
-  const { supabase, perfil } = await cargarSesionCliente()
+  const { supabase, perfil, esSubcontratista } = await cargarSesionCliente()
   const proyecto = await obtenerProyectoCliente(supabase)
 
   const facturaEnIngles = proyecto?.idioma_cliente === "en"
@@ -50,6 +51,7 @@ export default async function FotosClientePage() {
       />
 
       <main className="max-w-4xl mx-auto px-6 py-8">
+        {esSubcontratista && <SubirFotosForm proyectoId={proyecto.id} en={facturaEnIngles} />}
         {fotos.length === 0 ? (
           <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl p-5">{tf.sinFotos}</p>
         ) : (
