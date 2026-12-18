@@ -31,7 +31,10 @@ export function avanceEsperadoPct(actividad: ActividadParaMotor, fecha: Date): n
   const inicio = new Date(actividad.fecha_inicio_plan).getTime()
   const fin = new Date(actividad.fecha_fin_plan).getTime()
   const hoy = fecha.getTime()
-  if (fin <= inicio) return 100
+  // Actividad de un solo día (inicio = fin): antes de terminar ese día no se
+  // espera avance; solo cuando el día ya pasó se espera 100%. (Antes devolvía
+  // siempre 100 y generaba "atraso de 100%" en actividades futuras.)
+  if (fin <= inicio) return hoy >= fin + 86400000 ? 100 : 0
   if (hoy <= inicio) return 0
   if (hoy >= fin) return 100
   return ((hoy - inicio) / (fin - inicio)) * 100
