@@ -21,6 +21,7 @@ import { MargenCO } from "./margen-co"
 import { ArchivosProyecto, type ArchivoProyecto } from "./archivos-proyecto"
 import { EstadoProyecto } from "./estado-proyecto"
 import { SalvaProyecto } from "./salva-proyecto"
+import { SubcontratistasProyecto, type SubcontratoFila } from "./subcontratistas-proyecto"
 import { SeccionDesplegable } from "./seccion-desplegable"
 import { scoreProductividad } from "@/lib/engine/iidp"
 import { pesosDesdeConfig } from "@/lib/engine/types"
@@ -28,11 +29,7 @@ import { AvanceChart, type PuntoAvance } from "@/app/portal-cliente/avance-chart
 
 // ── Tipos ────────────────────────────────────────────────────
 
-type SubcontratoProyecto = {
-  id: string; alcance: string; monto_contrato: number
-  fecha_inicio: string | null; fecha_fin: string | null; estado: string
-  compania: string; especialidad: string | null; contacto: string | null; telefono: string | null
-}
+type SubcontratoProyecto = SubcontratoFila
 
 type Proyecto = {
   id: string; codigo: string; nombre: string; cliente: string | null
@@ -365,7 +362,26 @@ async function getData(id: string) {
       .eq("proyecto_id", id)
       .order("created_at", { ascending: false })
     if (!errSubs && subs) {
+      // Totales de facturas por contrato (si la migración 168 aún no corrió, quedan en 0)
+      const tot: Record<string, { facturado: number; pagado: number; retenido: number; porAprobar: number; porPagar: number }> = {}
+      try {
+        const { data: facts } = await supabase
+          .from("subcontrato_facturas")
+          .select("subcontrato_id, estado, monto_bruto, monto_neto, retencion_monto, pagado_total")
+          .eq("proyecto_id", id)
+        for (const f of (facts ?? []) as any[]) {
+          const t = (tot[f.subcontrato_id] ??= { facturado: 0, pagado: 0, retenido: 0, porAprobar: 0, porPagar: 0 })
+          if (f.estado === "enviada") { t.porAprobar += 1; t.facturado += Number(f.monto_bruto ?? 0) }
+          if (["aprobada", "pagada_parcial", "pagada"].includes(f.estado)) {
+            t.facturado += Number(f.monto_bruto ?? 0)
+            t.retenido += Number(f.retencion_monto ?? 0)
+            t.pagado += Number(f.pagado_total ?? 0)
+            t.porPagar += Math.max(0, Number(f.monto_neto ?? 0) - Number(f.pagado_total ?? 0))
+          }
+        }
+      } catch { /* sin facturas */ }
       subcontratos = (subs as any[]).map((s) => ({
+        ...(tot[s.id] ?? { facturado: 0, pagado: 0, retenido: 0, porAprobar: 0, porPagar: 0 }),
         id: s.id,
         alcance: s.alcance ?? "",
         monto_contrato: Number(s.monto_contrato ?? 0),
@@ -952,27 +968,7 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
                 Ningún subcontratista tiene contrato en este proyecto todavía. Créalo en Subcontratistas → Contratos → Nuevo contrato.
               </p>
             ) : (
-              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
-                {subcontratos.map((s) => (
-                  <div key={s.id} className="flex items-start justify-between gap-4 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800">
-                        {s.compania}
-                        {s.especialidad && <span className="ml-2 text-xs font-normal text-slate-400">{s.especialidad}</span>}
-                      </p>
-                      {s.alcance && <p className="text-xs text-slate-500 truncate">{s.alcance}</p>}
-                      <p className="text-xs text-slate-400">
-                        {[s.contacto, s.telefono].filter(Boolean).join(" · ")}
-                        {(s.fecha_inicio || s.fecha_fin) && ` · ${formatDate(s.fecha_inicio)} → ${formatDate(s.fecha_fin)}`}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-semibold text-slate-800">${s.monto_contrato.toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
-                      <p className="text-[11px] text-slate-400 capitalize">{s.estado}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <SubcontratistasProyecto subcontratos={subcontratos} />
             )}
           </section>
         )}
