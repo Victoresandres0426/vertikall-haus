@@ -19,6 +19,7 @@ import { umbralesDesdeConfig, pesosDesdeConfig, type ConfiguracionEmpresa } from
 import { calcularRutaCritica, diasHabilesEntre, sumarDiasHabiles, type ActividadCPM, type DependenciaCPM } from "./cpm"
 import { procesarEnLotes } from "@/lib/utils"
 import { revalidatePath } from "next/cache"
+import { evaluarAlertasMateriales } from "@/lib/materiales/alertas"
 import {
   evaluarDecision,
   mejorAlternativaConocida,
@@ -291,6 +292,14 @@ export async function ejecutarMotorDiario(
     }
   } catch (e) {
     errores.push(`Error calculando fin estimado: ${e instanceof Error ? e.message : String(e)}`)
+  }
+
+  // ── 2d. Alertas de materiales (compra anticipada depende de las fechas de
+  // cada división, así que se re-evalúan cada vez que cambia el cronograma) ──
+  try {
+    await evaluarAlertasMateriales(supabase, proyectoId)
+  } catch (e) {
+    errores.push(`Error evaluando alertas de materiales: ${e instanceof Error ? e.message : String(e)}`)
   }
 
   // ── 3. Señales cualitativas del reporte de hoy (incidencias/bloqueos) ─

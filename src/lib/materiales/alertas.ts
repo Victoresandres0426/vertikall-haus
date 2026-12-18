@@ -35,7 +35,6 @@ export async function evaluarAlertasMateriales(
 ): Promise<{ creadas: number; actualizadas: number; resueltas: number }> {
   const resultado = { creadas: 0, actualizadas: 0, resueltas: 0 }
   const datos = await cargarDatosMateriales(supabase, proyectoId)
-  if (datos.comparativo.length === 0) return resultado
 
   const vigentes: AlertaNueva[] = []
 
@@ -110,8 +109,21 @@ export async function evaluarAlertasMateriales(
 
   const existentes = (existentesRaw ?? []) as { id: string; tipo: string; nivel: string; referencia_id: string | null }[]
   const clave = (tipo: string, ref: string | null) => `${tipo}::${ref}`
-  const porClave = new Map(existentes.map((e) => [clave(e.tipo, e.referencia_id), e]))
+  const porClave = new Map<string, (typeof existentes)[number]>()
+  const duplicadas: string[] = []
+  for (const e of existentes) {
+    const k = clave(e.tipo, e.referencia_id)
+    if (porClave.has(k)) duplicadas.push(e.id) // misma alerta repetida: se resuelve la sobrante
+    else porClave.set(k, e)
+  }
   const claves = new Set(vigentes.map((v) => clave(v.tipo, v.referencia_id)))
+  if (duplicadas.length > 0) {
+    const { error } = await supabase
+      .from("alertas")
+      .update({ estado: "resuelta", updated_at: new Date().toISOString() })
+      .in("id", duplicadas)
+    if (!error) resultado.resueltas += duplicadas.length
+  }
 
   for (const v of vigentes) {
     const e = porClave.get(clave(v.tipo, v.referencia_id))
@@ -146,6 +158,7 @@ export async function evaluarAlertasMateriales(
   }
 
   for (const e of existentes) {
+    if (duplicadas.includes(e.id)) continue
     if (!claves.has(clave(e.tipo, e.referencia_id))) {
       const { error } = await supabase
         .from("alertas")
