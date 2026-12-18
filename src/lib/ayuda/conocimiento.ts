@@ -26,6 +26,12 @@ MENÚ (panel interno)
 - Desempeño (IIDP): índice de desempeño del proyecto. Riesgos.
 - Configuración: datos de la empresa y umbrales de alertas.
 
+PERSONAL, EQUIPO Y SUBCONTRATISTAS
+- "Equipo autorizado en obra" (ficha del proyecto) es SOLO para personal propio (capataz, carpintero, finishero…): se agregan con el botón "Agregar trabajador". Los subcontratistas NO aparecen ahí.
+- Subcontratistas (menú lateral): se registra la compañía (contacto, oficio, seguro, W-9, documentos). Para ligarlo a un proyecto se crea un CONTRATO: en la tarjeta del subcontratista abrir "Contratos" → "Nuevo contrato", elegir proyecto, monto y las actividades que cubre. Los contratos activos suman su monto en la tarjeta.
+- El acceso de un subcontratista al portal (solo ve los planos) se da con una cuenta de usuario con rol subcontratista asignada al proyecto.
+- "Acceso de capataz / PM" (ficha del proyecto): define qué capataces y project managers pueden ver y operar ese proyecto.
+
 CRONOGRAMA (Gantt)
 - En el Gantt editable se arrastra el centro de una barra para moverla o los bordes para cambiar su duración; se guarda solo y recalcula la ruta crítica. Las dependencias se editan con el icono de cadena junto a cada actividad.
 - Hay un botón "Recalcular cronograma" para forzar el recálculo de todo el proyecto.
