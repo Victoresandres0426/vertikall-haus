@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { crearProyecto } from "./actions"
+import { setProyectoActivo } from "@/lib/proyecto-activo-actions"
 
 export function NuevoProyectoBoton() {
   const router = useRouter()
@@ -21,8 +22,11 @@ export function NuevoProyectoBoton() {
         return
       }
       setAbierto(false)
-      if (result.id) router.push(`/proyectos/${result.id}`)
-      else router.refresh()
+      if (result.id) {
+        await setProyectoActivo(result.id)
+        router.push("/dashboard")
+        router.refresh()
+      } else router.refresh()
     })
   }
 

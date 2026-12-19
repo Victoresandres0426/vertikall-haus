@@ -1,38 +1,54 @@
 /**
- * Dashboard — Server Component
- * Fetches real data from Supabase and passes it to the client view.
- * RLS ensures users only see their own company's data.
+ * Dashboard = ficha del proyecto activo.
+ * El proyecto se elige con el selector de arriba a la derecha (misma cookie
+ * "proyecto activo" que usan Reporte Diario, Presupuesto, Facturas, etc.),
+ * así que cambiar de proyecto aquí lo cambia en todo el sistema.
+ * RLS garantiza que cada usuario solo ve los proyectos de su empresa / asignados.
  */
 
-import { getProyectos, getDashboardData } from "@/lib/dashboard/queries"
-import { DashboardView } from "./DashboardView"
-
-interface SearchParams {
-  proyecto?: string
-}
+import { redirect } from "next/navigation"
+import { createClient } from "@/lib/supabase/server"
+import { SelectorProyectoActivo } from "@/components/layout/selector-proyecto-activo"
+import { getProyectoActivoId, resolverProyectoActivo } from "@/lib/proyecto-activo"
+import { FichaProyecto } from "../proyectos/[id]/ficha-proyecto"
+import { NuevoProyectoBoton } from "../proyectos/nuevo-proyecto-boton"
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<SearchParams>
+  searchParams: Promise<{ proyecto?: string }>
 }) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect("/login")
+
+  const { data } = await supabase.from("proyectos").select("id, nombre, codigo").order("nombre")
+  const proyectos = data ?? []
+
   const params = await searchParams
-  const proyectoId = params.proyecto ?? null
+  const cookieId = await getProyectoActivoId()
+  const activo = resolverProyectoActivo(proyectos, params.proyecto ?? cookieId)
 
-  // Fetch en paralelo: lista de proyectos + datos del dashboard
-  const [proyectos, data] = await Promise.all([
-    getProyectos(),
-    getDashboardData(proyectoId),
-  ])
-
-  // Si no se especificó un proyecto pero hay uno cargado, usamos su ID
-  const proyectoActualId = data.proyecto?.id ?? proyectoId
+  if (!activo) {
+    return (
+      <div className="p-6">
+        <div className="max-w-xl mx-auto mt-16 text-center bg-white border-2 border-dashed border-slate-200 rounded-2xl p-10 space-y-4">
+          <p className="text-sm text-slate-500">
+            Todavía no tienes proyectos. Crea el primero para empezar a ver datos aquí.
+          </p>
+          <div className="flex justify-center">
+            <NuevoProyectoBoton />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <DashboardView
-      proyectos={proyectos}
-      proyectoActualId={proyectoActualId}
-      data={data}
+    <FichaProyecto
+      id={activo.id}
+      mostrarNuevo
+      selector={<SelectorProyectoActivo proyectos={proyectos} proyectoActualId={activo.id} />}
     />
   )
 }

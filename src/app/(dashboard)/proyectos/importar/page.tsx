@@ -1,5 +1,6 @@
 "use client"
 
+import { setProyectoActivo } from "@/lib/proyecto-activo-actions"
 import { useState, useTransition, useRef } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -52,7 +53,11 @@ export default function ImportarProyectoPage() {
         procesos: resultado.procesos,
       })
       if (res.error) setError(res.error)
-      else if (res.id) router.push(`/proyectos/${res.id}`)
+      else if (res.id) {
+        await setProyectoActivo(res.id)
+        router.push("/dashboard")
+        router.refresh()
+      }
     })
   }
 
@@ -100,7 +105,7 @@ export default function ImportarProyectoPage() {
     <div>
       <div className="border-b border-slate-200 bg-white px-6 py-4">
         <Link
-          href="/proyectos"
+          href="/dashboard"
           className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 transition-colors mb-2"
         >
           <ChevronLeft className="h-3.5 w-3.5" />

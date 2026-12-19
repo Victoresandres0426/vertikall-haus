@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
 import {
   LayoutDashboard,
-  FolderKanban,
   ClipboardList,
   BellRing,
   UserCheck,
@@ -43,8 +42,7 @@ const navItems: { grupo: string; items: NavItem[] }[] = [
   {
     grupo: "Principal",
     items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/proyectos", label: "Proyectos", icon: FolderKanban },
+      { href: "/dashboard", label: "Proyecto", icon: LayoutDashboard },
       { href: "/alertas", label: "Alertas", icon: BellRing, badge: "alertas" },
     ],
   },

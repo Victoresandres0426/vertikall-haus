@@ -163,7 +163,7 @@ export function SalvaProyecto({ proyectoId, proyectoNombre, proyectoCodigo, esta
       setBorrando(false)
       return
     }
-    router.push("/proyectos")
+    router.push("/dashboard")
     router.refresh()
   }
 
