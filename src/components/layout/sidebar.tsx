@@ -9,7 +9,6 @@ import { createClient } from "@/lib/supabase/client"
 import {
   LayoutDashboard,
   ClipboardList,
-  BellRing,
   UserCheck,
   Package,
   TrendingUp,
@@ -43,7 +42,6 @@ const navItems: { grupo: string; items: NavItem[] }[] = [
     grupo: "Principal",
     items: [
       { href: "/dashboard", label: "Proyecto", icon: LayoutDashboard },
-      { href: "/alertas", label: "Alertas", icon: BellRing, badge: "alertas" },
     ],
   },
   {

@@ -26,6 +26,7 @@ import { SalvaProyecto } from "./salva-proyecto"
 import { SubcontratistasProyecto, type SubcontratoFila } from "./subcontratistas-proyecto"
 import { SeccionDesplegable } from "./seccion-desplegable"
 import { PestanasProyecto } from "./pestanas-proyecto"
+import { AlertasProyecto, type AlertaActiva, type AlertaHistorial } from "./alertas-proyecto"
 import { scoreProductividad } from "@/lib/engine/iidp"
 import { pesosDesdeConfig } from "@/lib/engine/types"
 import { AvanceChart, type PuntoAvance } from "@/app/portal-cliente/avance-chart"
@@ -528,6 +529,75 @@ function TendIcon({ t }: { t: string | null }) {
 
 // ── Page ─────────────────────────────────────────────────────
 
+// Alertas activas (con todo el detalle para decidir) + historial de las ya
+// cerradas (resueltas, archivadas o descartadas). Si la migración 170 aún no
+// corrió, el historial se arma sin las columnas nuevas.
+async function getAlertasProyecto(id: string): Promise<{
+  activas: AlertaActiva[]
+  historial: AlertaHistorial[]
+  puedeArchivar: boolean
+}> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  let rol: string | null = null
+  if (user) {
+    const { data: perfil } = await supabase.from("perfiles_usuario").select("rol").eq("id", user.id).single()
+    rol = perfil?.rol ?? null
+  }
+
+  const { data: act } = await supabase
+    .from("alertas")
+    .select(`
+      id, tipo, nivel, estado, titulo, que_ocurrio, causa_probable,
+      desviacion_actual, proyeccion_sin_accion, impacto_financiero,
+      fecha_limite_accion, rol_que_decide, alternativas,
+      actividades ( nombre, codigo )
+    `)
+    .eq("proyecto_id", id)
+    .in("estado", ["activa", "en_revision"])
+    .order("created_at", { ascending: false })
+
+  const orden: Record<string, number> = { rojo: 0, amarillo: 1, verde: 2 }
+  const activas = ((act ?? []) as unknown as AlertaActiva[]).sort(
+    (a, b) => (orden[a.nivel] ?? 9) - (orden[b.nivel] ?? 9)
+  )
+
+  let historial: AlertaHistorial[] = []
+  const completo = await supabase
+    .from("alertas")
+    .select(`
+      id, tipo, nivel, estado, titulo, que_ocurrio, impacto_financiero, created_at,
+      cerrada_at, resultado, nota_cierre, archivada,
+      actividades ( nombre, codigo )
+    `)
+    .eq("proyecto_id", id)
+    .in("estado", ["resuelta", "descartada"])
+    .order("created_at", { ascending: false })
+  if (!completo.error) {
+    historial = (completo.data ?? []) as unknown as AlertaHistorial[]
+  } else {
+    const basico = await supabase
+      .from("alertas")
+      .select("id, tipo, nivel, estado, titulo, que_ocurrio, impacto_financiero, created_at, updated_at, actividades ( nombre, codigo )")
+      .eq("proyecto_id", id)
+      .in("estado", ["resuelta", "descartada"])
+      .order("created_at", { ascending: false })
+    historial = ((basico.data ?? []) as any[]).map((a) => ({
+      ...a,
+      cerrada_at: a.updated_at ?? null,
+      resultado: a.estado === "resuelta" ? "resuelta_sola" : "no_aplica",
+      nota_cierre: null,
+      archivada: false,
+    })) as AlertaHistorial[]
+  }
+
+  return {
+    activas,
+    historial,
+    puedeArchivar: !!rol && ["dueno", "superadmin", "administrador", "project_manager"].includes(rol),
+  }
+}
+
 // Ficha completa de un proyecto. La usan /proyectos/[id] y el Dashboard
 // (que la muestra para el proyecto activo, con el selector arriba a la
 // derecha). `selector` y `mostrarNuevo` solo los pasa el Dashboard.
@@ -544,6 +614,7 @@ export async function FichaProyecto({
 
   // Avance plan vs real por proceso (misma fuente que usaba el dashboard)
   const { avancePorProceso } = await getDashboardData(id)
+  const alertasProy = await getAlertasProyecto(id)
 
   const ultimoIIDP = iidp[0] ?? null
 
@@ -673,7 +744,6 @@ export async function FichaProyecto({
             {
               id: "resumen",
               label: "Resumen",
-              badge: alertas.length,
               content: (
                 <>
                 {/* ── Métricas rápidas ── */}
@@ -778,30 +848,19 @@ export async function FichaProyecto({
                   </div>
                 )}
 
-                {/* ── Alertas activas ── */}
-                {alertas.length > 0 && (
-                  <section>
-                    <div className="flex items-center gap-2 mb-3">
-                      <AlertTriangle className="h-4 w-4 text-slate-400" />
-                      <h2 className="text-sm font-semibold text-slate-700">Alertas activas</h2>
-                      <span className="text-xs text-slate-400">· {alertas.length}</span>
-                    </div>
-                    <div className="space-y-2">
-                      {alertas.map((a) => (
-                        <div key={a.id} className={cn("border rounded-lg px-4 py-3 flex items-center gap-3", nivelAlertaColor[a.nivel] ?? "bg-slate-50 border-slate-200")}>
-                          <AlertTriangle className="h-4 w-4 shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium">{a.titulo}</p>
-                            <p className="text-xs opacity-70 capitalize">{a.tipo}</p>
-                          </div>
-                          <span className="text-xs opacity-70 shrink-0">{formatDate(a.created_at)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
                 </>
+              ),
+            },
+            {
+              id: "alertas",
+              label: "Alertas",
+              badge: alertasProy.activas.length,
+              content: (
+                <AlertasProyecto
+                  activas={alertasProy.activas}
+                  historial={alertasProy.historial}
+                  puedeArchivar={alertasProy.puedeArchivar}
+                />
               ),
             },
             {

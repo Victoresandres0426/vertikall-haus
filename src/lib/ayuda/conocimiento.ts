@@ -15,9 +15,8 @@ ROLES
 - colaborador externo (diseñador/arquitecto) y subcontratista: portal con planos y documentos permitidos.
 
 MENÚ (panel interno)
-- Dashboard: avance global, costo real vs base, alertas activas, change orders, curva de avance real vs plan.
-- Proyectos: lista y ficha de cada proyecto (fechas, presupuesto y costos, equipo, archivos, acceso del cliente, salva y cierre).
-- Alertas: atrasos de cronograma y sobrecostos generados automáticamente por el motor; cada alerta propone alternativas y se puede atender o descartar.
+- Proyecto (primera opción del menú): es la pantalla principal. Arriba a la derecha se elige el proyecto (el mismo selector aplica a Reporte Diario, Presupuesto, Facturas, etc.) y también están "Importar" y "Nuevo proyecto". Tiene pestañas: Resumen (avance, IIDP, curva de avance, avance por proceso plan vs real), Alertas, Cronograma, Finanzas (presupuesto, change orders), Subcontratistas (contratos, facturado/pagado/retenido y facturas), Equipo (equipo, acceso de capataz/PM, QR de asistencia) y Archivos (planos, fotos, contratos, salva y cierre). El enlace "Datos del proyecto" del encabezado abre los datos del cliente, ubicación, horario y margen de change orders.
+- Alertas: viven dentro de cada proyecto (pestaña Alertas). Son atrasos de cronograma, sobrecostos y materiales generados automáticamente; cada una propone alternativas y se puede decidir. Se puede "Archivar" una alerta indicando si se resolvió, si pasó sin solución o si no aplicaba, con una nota; las archivadas no se borran: quedan en el "Historial de alertas" del proyecto (con descarga en CSV) para analizar al final qué pasó y aprender. Una alerta archivada no vuelve a aparecer salvo que empeore (por ejemplo de amarilla a roja).
 - Reporte Diario: el capataz registra asistencia, horas, avance por actividad, fotos, incidencias. Al guardar se recalculan alertas, ruta crítica e IIDP.
 - Actividades: divisiones (procesos) y actividades del presupuesto con fechas plan, duración, costos, cuadrillas, avance.
 - Bitácora de obra: notas y fotos de obra por fecha.

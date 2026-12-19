@@ -372,7 +372,7 @@ export async function ejecutarMotorDiario(
   // ── 5. Sincronizar contra alertas activas existentes (crear/actualizar/resolver) ─
   const { data: alertasActivasRaw } = await supabase
     .from("alertas")
-    .select("id, actividad_id, tipo, estado")
+    .select("id, actividad_id, tipo, estado, decision_tomada_id")
     .eq("proyecto_id", proyectoId)
     .in("estado", ["activa", "en_revision"])
     // Las alertas de materiales (sobreconsumo / compras) las gestiona su
@@ -382,6 +382,27 @@ export async function ejecutarMotorDiario(
 
   const alertasActivas = (alertasActivasRaw ?? []) as any[]
   const clave = (actividadId: string, tipo: string) => `${actividadId}::${tipo}`
+
+  // Alertas que una persona archivó (migración 170): el motor no debe volver a
+  // crearlas mientras la situación no empeore (ej. archivada en amarillo y
+  // ahora está en rojo sí se vuelve a avisar). Si la columna aún no existe,
+  // la consulta falla y simplemente no se suprime nada.
+  const rangoNivel: Record<string, number> = { verde: 0, amarillo: 1, rojo: 2 }
+  const archivadasPorClave = new Map<string, number>()
+  {
+    const { data: archivadasRaw, error: errArch } = await supabase
+      .from("alertas")
+      .select("actividad_id, tipo, nivel")
+      .eq("proyecto_id", proyectoId)
+      .eq("archivada", true)
+      .not("tipo", "like", "material_%")
+    if (!errArch) {
+      for (const al of (archivadasRaw ?? []) as any[]) {
+        const k = clave(al.actividad_id, al.tipo)
+        archivadasPorClave.set(k, Math.max(archivadasPorClave.get(k) ?? 0, rangoNivel[al.nivel] ?? 0))
+      }
+    }
+  }
   const activasPorClave = new Map<string, any>(
     alertasActivas.map((al: any) => [clave(al.actividad_id, al.tipo), al])
   )
@@ -411,6 +432,8 @@ export async function ejecutarMotorDiario(
       if (error) errores.push(`Error actualizando alerta: ${error.message}`)
       else resultado.alertas_actualizadas++
     } else {
+      const nivelArchivado = archivadasPorClave.get(clave(nueva.actividad_id, nueva.tipo))
+      if (nivelArchivado !== undefined && (rangoNivel[nueva.nivel] ?? 0) <= nivelArchivado) continue
       const { error } = await supabase.from("alertas").insert({
         proyecto_id: nueva.proyecto_id,
         actividad_id: nueva.actividad_id,
@@ -437,10 +460,24 @@ export async function ejecutarMotorDiario(
   // Alertas que ya no aplican (la desviación desapareció) → resolver
   for (const activa of alertasActivas) {
     if (!vigentesClaves.has(clave(activa.actividad_id, activa.tipo))) {
-      const { error } = await supabase
+      const ahora = new Date().toISOString()
+      let { error } = await supabase
         .from("alertas")
-        .update({ estado: "resuelta", updated_at: new Date().toISOString() })
+        .update({
+          estado: "resuelta",
+          updated_at: ahora,
+          cerrada_at: ahora,
+          resultado: activa.decision_tomada_id ? "resuelta_con_accion" : "resuelta_sola",
+        })
         .eq("id", activa.id)
+      if (error) {
+        // Migración 170 aún no corrida: se resuelve sin los datos de historial.
+        const reintento = await supabase
+          .from("alertas")
+          .update({ estado: "resuelta", updated_at: ahora })
+          .eq("id", activa.id)
+        error = reintento.error
+      }
       if (error) errores.push(`Error resolviendo alerta: ${error.message}`)
       else resultado.alertas_resueltas++
     }

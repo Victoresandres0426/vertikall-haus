@@ -118,11 +118,35 @@ export async function evaluarAlertasMateriales(
   }
   const claves = new Set(vigentes.map((v) => clave(v.tipo, v.referencia_id)))
   if (duplicadas.length > 0) {
-    const { error } = await supabase
+    const ahoraD = new Date().toISOString()
+    let { error } = await supabase
       .from("alertas")
-      .update({ estado: "resuelta", updated_at: new Date().toISOString() })
+      .update({ estado: "descartada", updated_at: ahoraD, cerrada_at: ahoraD, resultado: "no_aplica", nota_cierre: "Alerta duplicada" })
       .in("id", duplicadas)
+    if (error) {
+      const reintento = await supabase.from("alertas").update({ estado: "resuelta", updated_at: ahoraD }).in("id", duplicadas)
+      error = reintento.error
+    }
     if (!error) resultado.resueltas += duplicadas.length
+  }
+
+  // Alertas archivadas por una persona (migración 170): no se vuelven a crear
+  // mientras no empeoren (amarillo archivado -> rojo sí avisa de nuevo).
+  const rango: Record<string, number> = { verde: 0, amarillo: 1, rojo: 2 }
+  const archivadas = new Map<string, number>()
+  {
+    const { data: arch, error: errArch } = await supabase
+      .from("alertas")
+      .select("tipo, nivel, referencia_id")
+      .eq("proyecto_id", proyectoId)
+      .in("tipo", ["material_sobreconsumo", "material_compra"])
+      .eq("archivada", true)
+    if (!errArch) {
+      for (const a of (arch ?? []) as { tipo: string; nivel: string; referencia_id: string | null }[]) {
+        const k = clave(a.tipo, a.referencia_id)
+        archivadas.set(k, Math.max(archivadas.get(k) ?? 0, rango[a.nivel] ?? 0))
+      }
+    }
   }
 
   for (const v of vigentes) {
@@ -143,6 +167,8 @@ export async function evaluarAlertasMateriales(
         .eq("id", e.id)
       if (!error) resultado.actualizadas++
     } else {
+      const nivelArch = archivadas.get(clave(v.tipo, v.referencia_id))
+      if (nivelArch !== undefined && (rango[v.nivel] ?? 0) <= nivelArch) continue
       const { error } = await supabase.from("alertas").insert({
         proyecto_id: proyectoId,
         tipo: v.tipo,
@@ -160,10 +186,16 @@ export async function evaluarAlertasMateriales(
   for (const e of existentes) {
     if (duplicadas.includes(e.id)) continue
     if (!claves.has(clave(e.tipo, e.referencia_id))) {
-      const { error } = await supabase
+      const ahora = new Date().toISOString()
+      let { error } = await supabase
         .from("alertas")
-        .update({ estado: "resuelta", updated_at: new Date().toISOString() })
+        .update({ estado: "resuelta", updated_at: ahora, cerrada_at: ahora, resultado: "resuelta_sola" })
         .eq("id", e.id)
+      if (error) {
+        // Migración 170 aún no corrida
+        const reintento = await supabase.from("alertas").update({ estado: "resuelta", updated_at: ahora }).eq("id", e.id)
+        error = reintento.error
+      }
       if (!error) resultado.resueltas++
     }
   }
