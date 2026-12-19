@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { FinanzasTabs } from "@/components/layout/finanzas-tabs"
 import { SelectorProyectoActivo } from "@/components/layout/selector-proyecto-activo"
 import { FlujoCajaClient, type Proyeccion, type ProyectoOpcion } from "./flujo-caja-client"
 import { getProyectoActivoId, resolverProyectoActivo } from "@/lib/proyecto-activo"
@@ -73,6 +74,7 @@ export default async function FlujoCajaPage() {
           ) : undefined
         }
       />
+      <FinanzasTabs actual="flujo-caja" />
       <FlujoCajaClient proyeccionesIniciales={proyecciones} proyectos={proyectos} puedeCrear={puedeCrear} />
     </div>
   )

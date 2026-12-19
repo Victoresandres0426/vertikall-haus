@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { FinanzasTabs } from "@/components/layout/finanzas-tabs"
 import { SelectorProyectoActivo } from "@/components/layout/selector-proyecto-activo"
 import { FacturasClient, type FacturaCliente, type FacturaProveedor, type ProyectoOpcion, type ProveedorOpcion } from "./facturas-client"
 import { getProyectoActivoId, resolverProyectoActivo } from "@/lib/proyecto-activo"
@@ -131,6 +132,7 @@ export default async function FacturasPage() {
           ) : undefined
         }
       />
+      <FinanzasTabs actual="facturas" />
       <FacturasClient
         facturasClienteIniciales={facturasCliente}
         facturasProveedorIniciales={facturasProveedor}

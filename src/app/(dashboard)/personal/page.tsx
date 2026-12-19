@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { PersonalTabs } from "@/components/layout/finanzas-tabs"
 import { PersonalClient } from "./personal-client"
 
 type SearchParams = { fecha?: string }
@@ -117,6 +118,7 @@ export default async function PersonalPage({
         titulo="Personal"
         subtitulo="Trabajadores y operarios registrados"
       />
+      <PersonalTabs actual="personal" />
       <div className="flex-1 overflow-auto">
         <PersonalClient
           trabajadores={trabajadores ?? []}

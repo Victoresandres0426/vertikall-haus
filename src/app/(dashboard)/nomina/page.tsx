@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { PersonalTabs } from "@/components/layout/finanzas-tabs"
 import {
   NominaClient,
   type PeriodoNomina,
@@ -76,6 +77,7 @@ export default async function NominaPage() {
         titulo="Nómina"
         subtitulo={periodos.length === 0 ? "Sin periodos creados" : `${periodos.length} periodo${periodos.length !== 1 ? "s" : ""}`}
       />
+      <PersonalTabs actual="nomina" />
       <NominaClient
         periodosIniciales={periodos}
         lineasIniciales={lineas}

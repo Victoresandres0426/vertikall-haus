@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { AnalisisTabs } from "@/components/layout/finanzas-tabs"
 import { TrendingUp, TrendingDown, Minus, Activity } from "lucide-react"
 import { CircularProgress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
@@ -103,6 +104,7 @@ export default async function DesempenoPage() {
             : `${snapshots.length} mediciones · ${proyectoMap.size} proyecto${proyectoMap.size !== 1 ? "s" : ""}`
         }
       />
+      <AnalisisTabs actual="desempeno" />
 
       <div className="p-6 space-y-6">
         {snapshots.length === 0 ? (

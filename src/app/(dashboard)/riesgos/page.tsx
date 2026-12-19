@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { AnalisisTabs } from "@/components/layout/finanzas-tabs"
 import { RiesgosClient, type Riesgo, type ProyectoOpcion } from "./riesgos-client"
 
 const ROLES_GESTION = ["project_manager", "dueno", "superadmin", "administrador"]
@@ -57,6 +58,7 @@ export default async function RiesgosPage() {
             : `${riesgos.length} riesgos registrados`
         }
       />
+      <AnalisisTabs actual="riesgos" />
       <RiesgosClient riesgosIniciales={riesgos} proyectos={proyectos} puedeCrear={puedeCrear} />
     </div>
   )

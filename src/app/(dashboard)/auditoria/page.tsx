@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { Header } from "@/components/layout/header"
+import { FinanzasTabs } from "@/components/layout/finanzas-tabs"
 import { SelectorProyectoActivo } from "@/components/layout/selector-proyecto-activo"
 import { getProyectoActivoId, resolverProyectoActivo } from "@/lib/proyecto-activo"
 import {
@@ -36,6 +37,7 @@ export default async function AuditoriaPage() {
     return (
       <div>
         <Header titulo="Auditoría contable" subtitulo="Sin proyectos" acciones={selector} />
+        <FinanzasTabs actual="auditoria" />
       </div>
     )
   }
@@ -123,6 +125,7 @@ export default async function AuditoriaPage() {
         subtitulo={`${activo.codigo} · ${activo.nombre}`}
         acciones={selector}
       />
+      <FinanzasTabs actual="auditoria" />
       <AuditoriaClient
         proyectoId={activo.id as string}
         proyectoNombre={activo.nombre as string}

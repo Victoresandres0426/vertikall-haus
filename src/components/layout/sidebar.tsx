@@ -35,6 +35,10 @@ type NavItem = {
   icon: typeof LayoutDashboard
   badge?: string
   ocultoPara?: string[]
+  soloPara?: string[]
+  // Otras rutas que también marcan esta entrada como activa (pantallas que
+  // se navegan con pestañas dentro de la misma sección).
+  tambien?: string[]
 }
 
 const navItems: { grupo: string; items: NavItem[] }[] = [
@@ -50,7 +54,8 @@ const navItems: { grupo: string; items: NavItem[] }[] = [
       { href: "/reporte-diario", label: "Reporte Diario", icon: ClipboardList },
       { href: "/actividades", label: "Actividades", icon: Wrench },
       { href: "/bitacora", label: "Bitácora de obra", icon: NotebookPen },
-      { href: "/personal", label: "Personal", icon: UserCheck, ocultoPara: ["capataz", "project_manager"] },
+      { href: "/personal", label: "Personal y nómina", icon: UserCheck, ocultoPara: ["capataz", "project_manager"], tambien: ["/nomina"] },
+      { href: "/nomina", label: "Nómina", icon: Wallet, soloPara: ["project_manager"] },
       { href: "/subcontratistas", label: "Subcontratistas", icon: HardHat, ocultoPara: ["capataz"] },
       { href: "/materiales", label: "Materiales", icon: Package },
     ],
@@ -60,17 +65,13 @@ const navItems: { grupo: string; items: NavItem[] }[] = [
     items: [
       { href: "/presupuesto", label: "Presupuesto", icon: DollarSign, ocultoPara: ["capataz"] },
       { href: "/change-orders", label: "Change Orders", icon: FileText, ocultoPara: ["capataz"] },
-      { href: "/facturas", label: "Facturas", icon: Receipt, ocultoPara: ["capataz"] },
-      { href: "/flujo-caja", label: "Flujo de Caja", icon: TrendingUp, ocultoPara: ["capataz"] },
-      { href: "/nomina", label: "Nómina", icon: Wallet, ocultoPara: ["capataz"] },
-      { href: "/auditoria", label: "Auditoría", icon: ShieldCheck, ocultoPara: ["capataz", "project_manager"] },
+      { href: "/facturas", label: "Facturas y caja", icon: Receipt, ocultoPara: ["capataz"], tambien: ["/flujo-caja", "/auditoria"] },
     ],
   },
   {
     grupo: "Análisis",
     items: [
-      { href: "/desempeno", label: "Desempeño (IIDP)", icon: TrendingUp },
-      { href: "/riesgos", label: "Riesgos", icon: AlertTriangle, ocultoPara: ["capataz"] },
+      { href: "/desempeno", label: "Desempeño y riesgos", icon: TrendingUp, tambien: ["/riesgos"] },
     ],
   },
 ]
@@ -231,9 +232,11 @@ export function Sidebar({
             </p>
             <div className="space-y-0.5">
               {grupo.items
-                .filter((item) => !usuarioRol || !item.ocultoPara?.includes(usuarioRol))
+                .filter((item) => !usuarioRol || (!item.ocultoPara?.includes(usuarioRol) && (!item.soloPara || item.soloPara.includes(usuarioRol))))
                 .map((item) => {
-                const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+                const isActive = [item.href, ...(item.tambien ?? [])].some(
+                  (h) => pathname === h || pathname.startsWith(h + "/")
+                )
                 const Icon = item.icon
                 return (
                   <Link
