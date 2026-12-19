@@ -21,7 +21,7 @@ MENÚ (panel interno)
 - Reporte Diario: el capataz registra asistencia, horas, avance por actividad, fotos, incidencias. Al guardar se recalculan alertas, ruta crítica e IIDP.
 - Actividades: divisiones (procesos) y actividades del presupuesto con fechas plan, duración, costos, cuadrillas, avance.
 - Bitácora de obra: notas y fotos de obra por fecha.
-- Personal, Recursos, Subcontratistas, Materiales (catálogo, stock, compras), Nómina.
+- Personal, Subcontratistas, Materiales (catálogo, stock, compras), Nómina.
 - Presupuesto, Change Orders, Facturas, Flujo de Caja, Auditoría (finanzas).
 - Desempeño (IIDP): índice de desempeño del proyecto. Riesgos.
 - Configuración: datos de la empresa y umbrales de alertas.

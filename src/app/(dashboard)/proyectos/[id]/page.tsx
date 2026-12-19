@@ -3,9 +3,9 @@ import { redirect, notFound } from "next/navigation"
 import { Header } from "@/components/layout/header"
 import Link from "next/link"
 import {
-  Building2, Calendar, DollarSign, TrendingUp, TrendingDown,
+  Building2, DollarSign, TrendingUp, TrendingDown,
   Minus, CheckCircle, Clock, AlertTriangle, ChevronLeft,
-  Users, Activity, GitMerge, Shield, QrCode, LogIn, LogOut
+  Users, Activity, GitMerge, QrCode, LogIn, LogOut
 } from "lucide-react"
 import { CircularProgress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
@@ -23,6 +23,7 @@ import { EstadoProyecto } from "./estado-proyecto"
 import { SalvaProyecto } from "./salva-proyecto"
 import { SubcontratistasProyecto, type SubcontratoFila } from "./subcontratistas-proyecto"
 import { SeccionDesplegable } from "./seccion-desplegable"
+import { PestanasProyecto } from "./pestanas-proyecto"
 import { scoreProductividad } from "@/lib/engine/iidp"
 import { pesosDesdeConfig } from "@/lib/engine/types"
 import { AvanceChart, type PuntoAvance } from "@/app/portal-cliente/avance-chart"
@@ -599,7 +600,27 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
             </div>
             <h1 className="text-xl font-bold text-slate-900">{proyecto.nombre}</h1>
             {proyecto.cliente && <p className="text-sm text-slate-500 mt-0.5">{proyecto.cliente}</p>}
-            <div className="mt-1 space-y-1">
+            <details className="mt-2 group">
+              <summary className="cursor-pointer select-none text-xs text-blue-600 hover:underline list-none">
+                Datos del proyecto (cliente, ubicación, horario, margen)
+              </summary>
+              <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm bg-slate-50 border border-slate-100 rounded-lg p-3">
+                {[
+                  { label: "Inicio plan", val: formatDate(proyecto.fecha_inicio_plan) },
+                  { label: "Fin plan", val: formatDate(proyecto.fecha_fin_plan) },
+                  { label: "Inicio real", val: formatDate(proyecto.fecha_inicio_real) },
+                  { label: "Fin forecast", val: formatDate(proyecto.fecha_fin_forecast) },
+                ].map((item) => (
+                  <div key={item.label}>
+                    <p className="text-xs text-slate-400">{item.label}</p>
+                    <p className="font-medium text-slate-700">{item.val}</p>
+                  </div>
+                ))}
+                {proyecto.ubicacion && (
+                  <p className="col-span-2 sm:col-span-4 text-xs text-slate-500">📍 {proyecto.ubicacion}</p>
+                )}
+              </div>
+            <div className="mt-2 space-y-1">
               <ClienteEmail proyectoId={proyecto.id} emailInicial={proyecto.cliente_email} puedeEditar={puedeEditarCliente} />
               <IdiomaCliente proyectoId={proyecto.id} idiomaInicial={proyecto.idioma_cliente === "en" ? "en" : "es"} puedeEditar={puedeEditarCliente} />
               <TelefonoCliente proyectoId={proyecto.id} telefonoInicial={proyecto.cliente_telefono} puedeEditar={puedeEditarCliente} />
@@ -608,497 +629,482 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
               <ZonaHoraria proyectoId={proyecto.id} zonaInicial={proyecto.zona_horaria} puedeEditar={puedeEditarCliente} />
               <MargenCO proyectoId={proyecto.id} margenInicial={proyecto.margen_co_pct} puedeEditar={puedeEditarCliente} />
             </div>
+            </details>
           </div>
-          {ultimoIIDP && (
-            <div className="shrink-0 flex items-center gap-3">
-              <div className="text-right">
-                <p className="text-xs text-slate-400">IIDP</p>
-                <div className="flex items-center gap-1">
-                  <TendIcon t={ultimoIIDP.tendencia} />
-                </div>
-              </div>
-              <CircularProgress value={Math.round(ultimoIIDP.score_total)} size={60} strokeWidth={5} />
-            </div>
-          )}
         </div>
       </div>
 
       <div className="p-6 space-y-6 max-w-5xl">
-
-        {/* ── Métricas rápidas ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
+        <PestanasProyecto
+          pestanas={[
             {
-              label: "Avance global",
-              val: `${Math.round(avanceGlobal)}%`,
-              color: avanceGlobal >= 80 ? "text-emerald-600" : avanceGlobal >= 50 ? "text-blue-600" : "text-slate-700",
-            },
-            {
-              label: "Costo real vs base",
-              val: `${desviacionCosto >= 0 ? "+" : ""}${formatMXN(desviacionCosto)}`,
-              color: desviacionCosto > 0 ? "text-red-600" : "text-emerald-600",
-            },
-            {
-              label: "Alertas activas",
-              val: alertas.length,
-              color: alertas.some((a) => a.nivel === "rojo") ? "text-red-600"
-                : alertas.length > 0 ? "text-amber-600" : "text-emerald-600",
-            },
-            {
-              label: "Change orders",
-              val: changeOrders.length,
-              color: "text-slate-700",
-            },
-          ].map((s) => (
-            <div key={s.label} className="bg-white border border-slate-200 rounded-xl p-4 text-center">
-              <p className={cn("text-2xl font-bold", s.color)}>{s.val}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{s.label}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* ── Avance en el tiempo ── */}
-        <AvanceChart datos={historico} en={false} label="Avance en el tiempo" />
-
-        {/* ── Fechas y ubicación ── */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <Calendar className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-700">Fechas del proyecto</h2>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-            {[
-              { label: "Inicio plan", val: formatDate(proyecto.fecha_inicio_plan) },
-              { label: "Fin plan", val: formatDate(proyecto.fecha_fin_plan) },
-              { label: "Inicio real", val: formatDate(proyecto.fecha_inicio_real) },
-              { label: "Fin forecast", val: formatDate(proyecto.fecha_fin_forecast) },
-            ].map((item) => (
-              <div key={item.label}>
-                <p className="text-xs text-slate-400 mb-0.5">{item.label}</p>
-                <p className="font-medium text-slate-700">{item.val}</p>
-              </div>
-            ))}
-          </div>
-          {proyecto.ubicacion && (
-            <p className="text-xs text-slate-400 mt-3 pt-3 border-t border-slate-100">
-              📍 {proyecto.ubicacion}
-            </p>
-          )}
-        </div>
-
-        {/* ── Presupuesto ── */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <DollarSign className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-700">Presupuesto y costos</h2>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-            {[
-              { label: "Presupuesto base", val: formatMXN(proyecto.presupuesto_base), color: "text-slate-700" },
-              { label: "Presupuesto venta", val: formatMXN(proyecto.presupuesto_venta), color: "text-slate-700" },
-              { label: "Costo real acum.", val: formatMXN(costoTotal), color: desviacionCosto > 0 ? "text-red-600" : "text-emerald-600" },
-              {
-                label: "Desviación",
-                val: `${desviacionCosto >= 0 ? "+" : ""}${desviacionPct.toFixed(1)}%`,
-                color: desviacionPct > 10 ? "text-red-600" : desviacionPct > 5 ? "text-amber-600" : "text-emerald-600"
-              },
-            ].map((s) => (
-              <div key={s.label}>
-                <p className="text-xs text-slate-400 mb-0.5">{s.label}</p>
-                <p className={cn("text-lg font-bold", s.color)}>{s.val}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* Desglose por tipo -- real vs. presupuestado, no solo el real
-              aislado, y se listan también los tipos que tienen
-              presupuesto pero todavía $0 de gasto real. */}
-          {tiposDesglose.length > 0 && (
-            <div className="pt-3 border-t border-slate-100">
-              <p className="text-xs text-slate-400 mb-2">Desglose por tipo de recurso (real / presupuestado)</p>
-              <div className="space-y-1.5">
-                {tiposDesglose
-                  .map((tipo) => ({
-                    tipo,
-                    real: costosPorTipo[tipo] ?? 0,
-                    presupuesto: presupuestoPorTipoMap[tipo] ?? 0,
-                  }))
-                  .sort((a, b) => b.real - a.real)
-                  .map(({ tipo, real, presupuesto }) => {
-                    const pct = presupuesto > 0 ? Math.min((real / presupuesto) * 100, 100) : real > 0 ? 100 : 0
-                    const excede = presupuesto > 0 && real > presupuesto
-                    return (
-                      <div key={tipo} className="flex items-center gap-2">
-                        <span className="text-xs text-slate-500 w-28 shrink-0">{tipoLabel[tipo] ?? tipo}</span>
-                        <div className="flex-1 bg-slate-100 rounded-full h-1.5">
-                          <div className={cn("h-1.5 rounded-full", excede ? "bg-red-500" : "bg-slate-500")} style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className={cn("text-xs font-medium w-28 text-right", excede ? "text-red-600 font-semibold" : "text-slate-600")}>
-                          {formatMXN(real)} / {presupuesto > 0 ? formatMXN(presupuesto) : "sin presup."}
-                        </span>
-                      </div>
-                    )
-                  })}
-              </div>
-            </div>
-          )}
-
-          {coImpacto > 0 && (
-            <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500">+ Impacto de change orders aprobados</span>
-              <span className="font-semibold text-red-600">+{formatMXN(coImpacto)}</span>
-            </div>
-          )}
-        </div>
-
-        {/* ── IIDP ── */}
-        {ultimoIIDP && (
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <Activity className="h-4 w-4 text-slate-400" />
-              <h2 className="text-sm font-semibold text-slate-700">Desempeño IIDP</h2>
-              <span className="text-xs text-slate-400">· {formatDate(ultimoIIDP.fecha)}</span>
-              <span className="ml-auto flex items-center gap-1 text-xs text-slate-500">
-                <TendIcon t={ultimoIIDP.tendencia} />
-                {ultimoIIDP.tendencia ?? "estable"}
-              </span>
-            </div>
-            <div className="flex items-center gap-6">
-              <CircularProgress value={Math.round(ultimoIIDP.score_total)} size={72} strokeWidth={6} />
-              <div className="flex-1 space-y-1.5">
-                {dimensiones.map(({ key, label }) => {
-                  const val = Math.round((ultimoIIDP as unknown as Record<string, number>)[key] ?? 0)
-                  return (
-                    <div key={key} className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500 w-24 shrink-0">{label}</span>
-                      <div className="flex-1 bg-slate-100 rounded-full h-1.5">
-                        <div className={cn("h-1.5 rounded-full", scoreBar(val))} style={{ width: `${val}%` }} />
-                      </div>
-                      <span className={cn("text-xs font-bold w-8 text-right", scoreColor(val))}>{val}</span>
+              id: "resumen",
+              label: "Resumen",
+              badge: alertas.length,
+              content: (
+                <>
+                {/* ── Métricas rápidas ── */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[
+                    {
+                      label: "Avance global",
+                      val: `${Math.round(avanceGlobal)}%`,
+                      color: avanceGlobal >= 80 ? "text-emerald-600" : avanceGlobal >= 50 ? "text-blue-600" : "text-slate-700",
+                    },
+                    {
+                      label: "Costo real vs base",
+                      val: `${desviacionCosto >= 0 ? "+" : ""}${formatMXN(desviacionCosto)}`,
+                      color: desviacionCosto > 0 ? "text-red-600" : "text-emerald-600",
+                    },
+                    {
+                      label: "Alertas activas",
+                      val: alertas.length,
+                      color: alertas.some((a) => a.nivel === "rojo") ? "text-red-600"
+                        : alertas.length > 0 ? "text-amber-600" : "text-emerald-600",
+                    },
+                    {
+                      label: proyecto.fecha_fin_plan ? `Fin forecast · plan ${formatDate(proyecto.fecha_fin_plan)}` : "Fin forecast",
+                      val: formatDate(proyecto.fecha_fin_forecast),
+                      color: "text-slate-700",
+                    },
+                  ].map((s) => (
+                    <div key={s.label} className="bg-white border border-slate-200 rounded-xl p-4 text-center">
+                      <p className={cn("font-bold", s.color, typeof s.val === "string" && s.val.length > 8 ? "text-lg leading-8" : "text-2xl")}>{s.val}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{s.label}</p>
                     </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── Alertas activas ── */}
-        {alertas.length > 0 && (
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle className="h-4 w-4 text-slate-400" />
-              <h2 className="text-sm font-semibold text-slate-700">Alertas activas</h2>
-              <span className="text-xs text-slate-400">· {alertas.length}</span>
-            </div>
-            <div className="space-y-2">
-              {alertas.map((a) => (
-                <div key={a.id} className={cn("border rounded-lg px-4 py-3 flex items-center gap-3", nivelAlertaColor[a.nivel] ?? "bg-slate-50 border-slate-200")}>
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium">{a.titulo}</p>
-                    <p className="text-xs opacity-70 capitalize">{a.tipo}</p>
-                  </div>
-                  <span className="text-xs opacity-70 shrink-0">{formatDate(a.created_at)}</span>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
 
-        {/* ── Actividades críticas ── */}
-        {actividadesCriticas.length > 0 && (
-          <SeccionDesplegable
-            icono={<Shield className="h-4 w-4 text-slate-400 shrink-0" />}
-            titulo="Ruta crítica activa"
-            contador={`${actividadesCriticas.length} actividad${actividadesCriticas.length !== 1 ? "es" : ""}`}
-          >
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              {actividadesCriticas.map((a, i) => (
-                <div key={a.id} className={cn("flex items-center gap-3 px-4 py-3", i > 0 ? "border-t border-slate-50" : "")}>
-                  <div className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-slate-800">{a.nombre}</p>
-                    <p className="text-xs text-slate-400">{a.codigo} · {a.disciplina}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-slate-700">{Math.round(a.avance_porcentaje ?? 0)}%</p>
-                    <p className="text-xs text-slate-400">{formatDate(a.fecha_fin_forecast)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </SeccionDesplegable>
-        )}
+                {/* ── Avance en el tiempo ── */}
+                <AvanceChart datos={historico} en={false} label="Avance en el tiempo" />
 
-        {/* ── Procesos y actividades ── */}
-        <SeccionDesplegable
-          icono={<CheckCircle className="h-4 w-4 text-slate-400 shrink-0" />}
-          titulo="Procesos y actividades"
-          contador={`${todasActividades.length} actividades`}
-          extra={
-            <a
-              href={`/gantt/${id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-blue-600 hover:underline shrink-0"
-            >
-              Ver / imprimir diagrama de Gantt ↗
-            </a>
-          }
-        >
-          <div className="space-y-4">
-            {procesos.map((proc) => {
-              const avanceProceso = proc.actividades.length > 0
-                ? proc.actividades.reduce((s, a) => s + (a.avance_porcentaje ?? 0), 0) / proc.actividades.length
-                : 0
-              return (
-                <div key={proc.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  {/* Header del proceso */}
-                  <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-slate-400">{proc.codigo}</span>
-                      <h3 className="text-sm font-semibold text-slate-700">{proc.nombre}</h3>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-24 bg-slate-200 rounded-full h-1.5">
-                        <div
-                          className={cn("h-1.5 rounded-full", scoreBar(avanceProceso))}
-                          style={{ width: `${avanceProceso}%` }}
-                        />
-                      </div>
-                      <span className={cn("text-xs font-bold", scoreColor(avanceProceso))}>
-                        {Math.round(avanceProceso)}%
+                {/* ── IIDP ── */}
+                {ultimoIIDP && (
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
+                    <div className="flex items-center gap-2 mb-4">
+                      <Activity className="h-4 w-4 text-slate-400" />
+                      <h2 className="text-sm font-semibold text-slate-700">Desempeño IIDP</h2>
+                      <span className="text-xs text-slate-400">· {formatDate(ultimoIIDP.fecha)}</span>
+                      <span className="ml-auto flex items-center gap-1 text-xs text-slate-500">
+                        <TendIcon t={ultimoIIDP.tendencia} />
+                        {ultimoIIDP.tendencia ?? "estable"}
                       </span>
                     </div>
+                    <div className="flex items-center gap-6">
+                      <CircularProgress value={Math.round(ultimoIIDP.score_total)} size={72} strokeWidth={6} />
+                      <div className="flex-1 space-y-1.5">
+                        {dimensiones.map(({ key, label }) => {
+                          const val = Math.round((ultimoIIDP as unknown as Record<string, number>)[key] ?? 0)
+                          return (
+                            <div key={key} className="flex items-center gap-2">
+                              <span className="text-xs text-slate-500 w-24 shrink-0">{label}</span>
+                              <div className="flex-1 bg-slate-100 rounded-full h-1.5">
+                                <div className={cn("h-1.5 rounded-full", scoreBar(val))} style={{ width: `${val}%` }} />
+                              </div>
+                              <span className={cn("text-xs font-bold w-8 text-right", scoreColor(val))}>{val}</span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
                   </div>
+                )}
 
-                  {/* Actividades */}
-                  <div className="divide-y divide-slate-50">
-                    {proc.actividades.map((act) => (
-                      <div key={act.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors">
-                        {act.es_critica && (
-                          <div className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" title="Ruta crítica" />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs text-slate-400 shrink-0">{act.codigo}</span>
-                            <span className="text-sm text-slate-700 truncate">{act.nombre}</span>
+                {/* ── Alertas activas ── */}
+                {alertas.length > 0 && (
+                  <section>
+                    <div className="flex items-center gap-2 mb-3">
+                      <AlertTriangle className="h-4 w-4 text-slate-400" />
+                      <h2 className="text-sm font-semibold text-slate-700">Alertas activas</h2>
+                      <span className="text-xs text-slate-400">· {alertas.length}</span>
+                    </div>
+                    <div className="space-y-2">
+                      {alertas.map((a) => (
+                        <div key={a.id} className={cn("border rounded-lg px-4 py-3 flex items-center gap-3", nivelAlertaColor[a.nivel] ?? "bg-slate-50 border-slate-200")}>
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium">{a.titulo}</p>
+                            <p className="text-xs opacity-70 capitalize">{a.tipo}</p>
+                          </div>
+                          <span className="text-xs opacity-70 shrink-0">{formatDate(a.created_at)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                </>
+              ),
+            },
+            {
+              id: "cronograma",
+              label: "Cronograma",
+              content: (
+                <>
+                {/* ── Procesos y actividades ── */}
+                <SeccionDesplegable
+                  icono={<CheckCircle className="h-4 w-4 text-slate-400 shrink-0" />}
+                  titulo="Procesos y actividades"
+                  defaultAbierta
+                  contador={`${todasActividades.length} actividades`}
+                  extra={
+                    <a
+                      href={`/gantt/${id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-blue-600 hover:underline shrink-0"
+                    >
+                      Ver / imprimir diagrama de Gantt ↗
+                    </a>
+                  }
+                >
+                  <div className="space-y-4">
+                    {procesos.map((proc) => {
+                      const avanceProceso = proc.actividades.length > 0
+                        ? proc.actividades.reduce((s, a) => s + (a.avance_porcentaje ?? 0), 0) / proc.actividades.length
+                        : 0
+                      return (
+                        <div key={proc.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                          {/* Header del proceso */}
+                          <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-100">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs text-slate-400">{proc.codigo}</span>
+                              <h3 className="text-sm font-semibold text-slate-700">{proc.nombre}</h3>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="w-24 bg-slate-200 rounded-full h-1.5">
+                                <div
+                                  className={cn("h-1.5 rounded-full", scoreBar(avanceProceso))}
+                                  style={{ width: `${avanceProceso}%` }}
+                                />
+                              </div>
+                              <span className={cn("text-xs font-bold", scoreColor(avanceProceso))}>
+                                {Math.round(avanceProceso)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Actividades */}
+                          <div className="divide-y divide-slate-50">
+                            {proc.actividades.map((act) => (
+                              <div key={act.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors">
+                                {act.es_critica && (
+                                  <div className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" title="Ruta crítica" />
+                                )}
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs text-slate-400 shrink-0">{act.codigo}</span>
+                                    <span className="text-sm text-slate-700 truncate">{act.nombre}</span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 shrink-0">
+                                  <div className="w-20 bg-slate-100 rounded-full h-1.5 hidden sm:block">
+                                    <div
+                                      className={cn("h-1.5 rounded-full", scoreBar(act.avance_porcentaje ?? 0))}
+                                      style={{ width: `${act.avance_porcentaje ?? 0}%` }}
+                                    />
+                                  </div>
+                                  <span className="text-xs font-bold text-slate-600 w-8 text-right">
+                                    {Math.round(act.avance_porcentaje ?? 0)}%
+                                  </span>
+                                  <span className={cn("text-xs px-1.5 py-0.5 rounded font-medium", estadoColor[act.estado] ?? "bg-slate-100 text-slate-500")}>
+                                    {act.estado.replace(/_/g, " ")}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="w-20 bg-slate-100 rounded-full h-1.5 hidden sm:block">
-                            <div
-                              className={cn("h-1.5 rounded-full", scoreBar(act.avance_porcentaje ?? 0))}
-                              style={{ width: `${act.avance_porcentaje ?? 0}%` }}
-                            />
-                          </div>
-                          <span className="text-xs font-bold text-slate-600 w-8 text-right">
-                            {Math.round(act.avance_porcentaje ?? 0)}%
-                          </span>
-                          <span className={cn("text-xs px-1.5 py-0.5 rounded font-medium", estadoColor[act.estado] ?? "bg-slate-100 text-slate-500")}>
-                            {act.estado.replace(/_/g, " ")}
-                          </span>
-                        </div>
+                      )
+                    })}
+                  </div>
+                </SeccionDesplegable>
+
+                </>
+              ),
+            },
+            {
+              id: "finanzas",
+              label: "Finanzas",
+              content: (
+                <>
+                {/* ── Presupuesto ── */}
+                <div className="bg-white border border-slate-200 rounded-xl p-5">
+                  <div className="flex items-center gap-2 mb-4">
+                    <DollarSign className="h-4 w-4 text-slate-400" />
+                    <h2 className="text-sm font-semibold text-slate-700">Presupuesto y costos</h2>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+                    {[
+                      { label: "Presupuesto base", val: formatMXN(proyecto.presupuesto_base), color: "text-slate-700" },
+                      { label: "Presupuesto venta", val: formatMXN(proyecto.presupuesto_venta), color: "text-slate-700" },
+                      { label: "Costo real acum.", val: formatMXN(costoTotal), color: desviacionCosto > 0 ? "text-red-600" : "text-emerald-600" },
+                      {
+                        label: "Desviación",
+                        val: `${desviacionCosto >= 0 ? "+" : ""}${desviacionPct.toFixed(1)}%`,
+                        color: desviacionPct > 10 ? "text-red-600" : desviacionPct > 5 ? "text-amber-600" : "text-emerald-600"
+                      },
+                    ].map((s) => (
+                      <div key={s.label}>
+                        <p className="text-xs text-slate-400 mb-0.5">{s.label}</p>
+                        <p className={cn("text-lg font-bold", s.color)}>{s.val}</p>
                       </div>
                     ))}
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        </SeccionDesplegable>
 
-        {/* ── Change Orders ── */}
-        {changeOrders.length > 0 && (
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <GitMerge className="h-4 w-4 text-slate-400" />
-              <h2 className="text-sm font-semibold text-slate-700">Change Orders</h2>
-              <span className="text-xs text-slate-400">· {changeOrders.length}</span>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-50">
-              {changeOrders.map((co) => (
-                <div key={co.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      {co.numero && (
-                        <span className="font-mono text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">{co.numero}</span>
-                      )}
-                      <span className="text-xs text-slate-500 capitalize">{co.estado.replace(/_/g, " ")}</span>
+                  {/* Desglose por tipo -- real vs. presupuestado, no solo el real
+                      aislado, y se listan también los tipos que tienen
+                      presupuesto pero todavía $0 de gasto real. */}
+                  {tiposDesglose.length > 0 && (
+                    <div className="pt-3 border-t border-slate-100">
+                      <p className="text-xs text-slate-400 mb-2">Desglose por tipo de recurso (real / presupuestado)</p>
+                      <div className="space-y-1.5">
+                        {tiposDesglose
+                          .map((tipo) => ({
+                            tipo,
+                            real: costosPorTipo[tipo] ?? 0,
+                            presupuesto: presupuestoPorTipoMap[tipo] ?? 0,
+                          }))
+                          .sort((a, b) => b.real - a.real)
+                          .map(({ tipo, real, presupuesto }) => {
+                            const pct = presupuesto > 0 ? Math.min((real / presupuesto) * 100, 100) : real > 0 ? 100 : 0
+                            const excede = presupuesto > 0 && real > presupuesto
+                            return (
+                              <div key={tipo} className="flex items-center gap-2">
+                                <span className="text-xs text-slate-500 w-28 shrink-0">{tipoLabel[tipo] ?? tipo}</span>
+                                <div className="flex-1 bg-slate-100 rounded-full h-1.5">
+                                  <div className={cn("h-1.5 rounded-full", excede ? "bg-red-500" : "bg-slate-500")} style={{ width: `${pct}%` }} />
+                                </div>
+                                <span className={cn("text-xs font-medium w-28 text-right", excede ? "text-red-600 font-semibold" : "text-slate-600")}>
+                                  {formatMXN(real)} / {presupuesto > 0 ? formatMXN(presupuesto) : "sin presup."}
+                                </span>
+                              </div>
+                            )
+                          })}
+                      </div>
                     </div>
-                    <p className="text-sm font-medium text-slate-800">{co.titulo}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {co.impacto_costo !== 0 && (
-                      <p className={cn("text-sm font-bold", co.impacto_costo > 0 ? "text-red-600" : "text-emerald-600")}>
-                        {co.impacto_costo > 0 ? "+" : ""}{formatMXN(co.impacto_costo)}
-                      </p>
-                    )}
-                    {co.impacto_dias !== 0 && (
-                      <p className="text-xs text-amber-600">+{co.impacto_dias}d</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                  )}
 
-        {/* ── Equipo en obra ── */}
-        <EquipoProyecto
-          proyectoId={proyecto.id}
-          equipo={equipoAuth}
-          disponibles={equipoDisponibles}
-          puedeGestionar={puedeGestionarEquipo}
-        />
-
-        {/* ── Subcontratistas del proyecto ── */}
-        {(subcontratos.length > 0 || esDueno) && (
-          <section>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                <Users className="h-4 w-4 text-slate-400" /> Subcontratistas
-                <span className="text-xs font-normal text-slate-400">· {subcontratos.length} contrato{subcontratos.length === 1 ? "" : "s"}</span>
-              </h2>
-              <Link href="/subcontratistas" className="text-xs text-blue-600 hover:underline">Gestionar contratos</Link>
-            </div>
-            {subcontratos.length === 0 ? (
-              <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl p-5">
-                Ningún subcontratista tiene contrato en este proyecto todavía. Créalo en Subcontratistas → Contratos → Nuevo contrato.
-              </p>
-            ) : (
-              <SubcontratistasProyecto subcontratos={subcontratos} />
-            )}
-          </section>
-        )}
-
-        {/* ── Acceso de capataz/PM a este proyecto ── */}
-        <AccesoProyecto
-          proyectoId={proyecto.id}
-          asignados={usuariosAsignados}
-          disponibles={usuariosDisponibles}
-          puedeGestionar={puedeGestionarAcceso}
-        />
-
-        {/* ── Archivos del proyecto ── */}
-        <ArchivosProyecto
-          proyectoId={proyecto.id}
-          archivosIniciales={archivos}
-          divisiones={procesos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre }))}
-          usuarioId={usuarioId}
-          esDueno={esDueno}
-        />
-
-        {/* ── Salva y cierre (solo dueño) ── */}
-        {puedeSalvar && (
-          <SalvaProyecto
-            proyectoId={proyecto.id}
-            proyectoNombre={proyecto.nombre}
-            proyectoCodigo={proyecto.codigo}
-            estado={proyecto.estado}
-            salvaDescargadaAt={salvaDescargadaAt}
-          />
-        )}
-
-        {/* ── QR Asistencia ── */}
-        {qrToken && (
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <QrCode className="h-4 w-4 text-slate-400" />
-              <h2 className="text-sm font-semibold text-slate-700">Control de asistencia QR</h2>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <div className="flex flex-col sm:flex-row gap-6 items-start">
-                {/* QR Code */}
-                <div className="shrink-0 flex flex-col items-center gap-2">
-                  <div className="bg-white border-2 border-slate-200 rounded-xl p-3 shadow-sm">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(
-                        `${process.env.NEXT_PUBLIC_APP_URL || "https://vertikall-haus.vercel.app"}/check-in/${qrToken}`
-                      )}&size=160x160&bgcolor=ffffff&color=0f172a&margin=4`}
-                      alt="QR de asistencia"
-                      width={160}
-                      height={160}
-                      className="rounded"
-                    />
-                  </div>
-                  <p className="text-xs text-slate-400 text-center max-w-[160px]">
-                    Los trabajadores escanean este código al llegar y salir
-                  </p>
-                  <a
-                    href={`/check-in/${qrToken}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-blue-600 hover:underline"
-                  >
-                    Abrir página de check-in ↗
-                  </a>
-                  <a
-                    href={`/imprimir-qr/${id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-blue-600 hover:underline"
-                  >
-                    Imprimir QR ↗
-                  </a>
-                </div>
-
-                {/* Asistencia de hoy */}
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                    Registros de hoy ({asistenciaHoy.length})
-                  </p>
-                  {asistenciaHoy.length === 0 ? (
-                    <div className="text-center py-8 text-slate-400">
-                      <QrCode className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                      <p className="text-sm">Sin registros por hoy</p>
-                      <p className="text-xs mt-0.5">Los trabajadores verán este panel al escanear</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                      {asistenciaHoy.map((r) => {
-                        const nombre = (r.trabajador as any)?.nombre_completo ?? r.nombre_manual ?? "Sin nombre"
-                        return (
-                          <div key={r.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-slate-50">
-                            <span className={cn(
-                              "h-6 w-6 rounded-full flex items-center justify-center shrink-0",
-                              r.tipo === "entrada" ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
-                            )}>
-                              {r.tipo === "entrada"
-                                ? <LogIn className="h-3 w-3" />
-                                : <LogOut className="h-3 w-3" />
-                              }
-                            </span>
-                            <span className="flex-1 text-sm font-medium text-slate-700 truncate">
-                              {nombre}
-                              {r.motivo_cierre === "8_horas" && (
-                                <span className="ml-1.5 text-[10px] font-normal text-amber-600">(cierre automático, 8h)</span>
-                              )}
-                              {r.motivo_cierre === "cambio_proyecto" && (
-                                <span className="ml-1.5 text-[10px] font-normal text-amber-600">(cerrado por cambio de proyecto)</span>
-                              )}
-                              {r.llegada_tarde && (
-                                <span className="ml-1.5 text-[10px] font-normal text-red-500">(llegada tarde, +{r.minutos_tarde}min)</span>
-                              )}
-                              {!!r.horas_extra && r.horas_extra > 0 && (
-                                <span className="ml-1.5 text-[10px] font-normal text-blue-600">(+{r.horas_extra}h extra)</span>
-                              )}
-                            </span>
-                            <span className="text-xs text-slate-400 font-mono shrink-0">
-                              {r.hora?.substring(0, 5) ?? "—"}
-                            </span>
-                          </div>
-                        )
-                      })}
+                  {coImpacto > 0 && (
+                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="text-slate-500">+ Impacto de change orders aprobados</span>
+                      <span className="font-semibold text-red-600">+{formatMXN(coImpacto)}</span>
                     </div>
                   )}
                 </div>
-              </div>
-            </div>
-          </section>
-        )}
+
+                {/* ── Change Orders ── */}
+                {changeOrders.length > 0 && (
+                  <section>
+                    <div className="flex items-center gap-2 mb-3">
+                      <GitMerge className="h-4 w-4 text-slate-400" />
+                      <h2 className="text-sm font-semibold text-slate-700">Change Orders</h2>
+                      <span className="text-xs text-slate-400">· {changeOrders.length}</span>
+                      <Link href="/change-orders" className="ml-auto text-xs text-blue-600 hover:underline">Gestionar change orders</Link>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-50">
+                      {changeOrders.map((co) => (
+                        <div key={co.id} className="flex items-center gap-3 px-4 py-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              {co.numero && (
+                                <span className="font-mono text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">{co.numero}</span>
+                              )}
+                              <span className="text-xs text-slate-500 capitalize">{co.estado.replace(/_/g, " ")}</span>
+                            </div>
+                            <p className="text-sm font-medium text-slate-800">{co.titulo}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            {co.impacto_costo !== 0 && (
+                              <p className={cn("text-sm font-bold", co.impacto_costo > 0 ? "text-red-600" : "text-emerald-600")}>
+                                {co.impacto_costo > 0 ? "+" : ""}{formatMXN(co.impacto_costo)}
+                              </p>
+                            )}
+                            {co.impacto_dias !== 0 && (
+                              <p className="text-xs text-amber-600">+{co.impacto_dias}d</p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* ── Subcontratistas del proyecto ── */}
+                {(subcontratos.length > 0 || esDueno) && (
+                  <section>
+                    <div className="flex items-center justify-between mb-3">
+                      <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                        <Users className="h-4 w-4 text-slate-400" /> Subcontratistas
+                        <span className="text-xs font-normal text-slate-400">· {subcontratos.length} contrato{subcontratos.length === 1 ? "" : "s"}</span>
+                      </h2>
+                      <Link href="/subcontratistas" className="text-xs text-blue-600 hover:underline">Gestionar contratos</Link>
+                    </div>
+                    {subcontratos.length === 0 ? (
+                      <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl p-5">
+                        Ningún subcontratista tiene contrato en este proyecto todavía. Créalo en Subcontratistas → Contratos → Nuevo contrato.
+                      </p>
+                    ) : (
+                      <SubcontratistasProyecto subcontratos={subcontratos} />
+                    )}
+                  </section>
+                )}
+
+                </>
+              ),
+            },
+            {
+              id: "equipo",
+              label: "Equipo",
+              content: (
+                <>
+                {/* ── Equipo en obra ── */}
+                <EquipoProyecto
+                  proyectoId={proyecto.id}
+                  equipo={equipoAuth}
+                  disponibles={equipoDisponibles}
+                  puedeGestionar={puedeGestionarEquipo}
+                />
+
+                {/* ── Acceso de capataz/PM a este proyecto ── */}
+                <AccesoProyecto
+                  proyectoId={proyecto.id}
+                  asignados={usuariosAsignados}
+                  disponibles={usuariosDisponibles}
+                  puedeGestionar={puedeGestionarAcceso}
+                />
+
+                {/* ── QR Asistencia ── */}
+                {qrToken && (
+                  <section>
+                    <div className="flex items-center gap-2 mb-3">
+                      <QrCode className="h-4 w-4 text-slate-400" />
+                      <h2 className="text-sm font-semibold text-slate-700">Control de asistencia QR</h2>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded-xl p-5">
+                      <div className="flex flex-col sm:flex-row gap-6 items-start">
+                        {/* QR Code */}
+                        <div className="shrink-0 flex flex-col items-center gap-2">
+                          <div className="bg-white border-2 border-slate-200 rounded-xl p-3 shadow-sm">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(
+                                `${process.env.NEXT_PUBLIC_APP_URL || "https://vertikall-haus.vercel.app"}/check-in/${qrToken}`
+                              )}&size=160x160&bgcolor=ffffff&color=0f172a&margin=4`}
+                              alt="QR de asistencia"
+                              width={160}
+                              height={160}
+                              className="rounded"
+                            />
+                          </div>
+                          <p className="text-xs text-slate-400 text-center max-w-[160px]">
+                            Los trabajadores escanean este código al llegar y salir
+                          </p>
+                          <a
+                            href={`/check-in/${qrToken}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-blue-600 hover:underline"
+                          >
+                            Abrir página de check-in ↗
+                          </a>
+                          <a
+                            href={`/imprimir-qr/${id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-blue-600 hover:underline"
+                          >
+                            Imprimir QR ↗
+                          </a>
+                        </div>
+
+                        {/* Asistencia de hoy */}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                            Registros de hoy ({asistenciaHoy.length})
+                          </p>
+                          {asistenciaHoy.length === 0 ? (
+                            <div className="text-center py-8 text-slate-400">
+                              <QrCode className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                              <p className="text-sm">Sin registros por hoy</p>
+                              <p className="text-xs mt-0.5">Los trabajadores verán este panel al escanear</p>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                              {asistenciaHoy.map((r) => {
+                                const nombre = (r.trabajador as any)?.nombre_completo ?? r.nombre_manual ?? "Sin nombre"
+                                return (
+                                  <div key={r.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-slate-50">
+                                    <span className={cn(
+                                      "h-6 w-6 rounded-full flex items-center justify-center shrink-0",
+                                      r.tipo === "entrada" ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
+                                    )}>
+                                      {r.tipo === "entrada"
+                                        ? <LogIn className="h-3 w-3" />
+                                        : <LogOut className="h-3 w-3" />
+                                      }
+                                    </span>
+                                    <span className="flex-1 text-sm font-medium text-slate-700 truncate">
+                                      {nombre}
+                                      {r.motivo_cierre === "8_horas" && (
+                                        <span className="ml-1.5 text-[10px] font-normal text-amber-600">(cierre automático, 8h)</span>
+                                      )}
+                                      {r.motivo_cierre === "cambio_proyecto" && (
+                                        <span className="ml-1.5 text-[10px] font-normal text-amber-600">(cerrado por cambio de proyecto)</span>
+                                      )}
+                                      {r.llegada_tarde && (
+                                        <span className="ml-1.5 text-[10px] font-normal text-red-500">(llegada tarde, +{r.minutos_tarde}min)</span>
+                                      )}
+                                      {!!r.horas_extra && r.horas_extra > 0 && (
+                                        <span className="ml-1.5 text-[10px] font-normal text-blue-600">(+{r.horas_extra}h extra)</span>
+                                      )}
+                                    </span>
+                                    <span className="text-xs text-slate-400 font-mono shrink-0">
+                                      {r.hora?.substring(0, 5) ?? "—"}
+                                    </span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                )}
+                </>
+              ),
+            },
+            {
+              id: "archivos",
+              label: "Archivos",
+              content: (
+                <>
+                {/* ── Archivos del proyecto ── */}
+                <ArchivosProyecto
+                  proyectoId={proyecto.id}
+                  archivosIniciales={archivos}
+                  divisiones={procesos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre }))}
+                  usuarioId={usuarioId}
+                  esDueno={esDueno}
+                />
+
+                {/* ── Salva y cierre (solo dueño) ── */}
+                {puedeSalvar && (
+                  <SalvaProyecto
+                    proyectoId={proyecto.id}
+                    proyectoNombre={proyecto.nombre}
+                    proyectoCodigo={proyecto.codigo}
+                    estado={proyecto.estado}
+                    salvaDescargadaAt={salvaDescargadaAt}
+                  />
+                )}
+
+                </>
+              ),
+            },
+          ]}
+        />
 
       </div>
     </div>
