@@ -9,7 +9,10 @@ import {
   TEL_INSPECCIONES_MIAMI_DADE,
   TEL_BOMBEROS_MIAMI_DADE,
   sugerirActividades,
+  buscarPlantilla,
+  retencionPlantilla,
 } from "@/lib/inspecciones/plantilla"
+import type { PermisoLeido } from "./inspecciones-ia"
 
 const ROLES = ["dueno", "superadmin", "administrador", "project_manager"]
 
@@ -34,6 +37,9 @@ export type DatosPermiso = {
   direccion?: string
   fecha_emision?: string
   usar_plantilla: boolean
+  // Si viene de la lectura del PDF, se usan SUS inspecciones y retenciones
+  // (en lugar de la lista estándar).
+  leido?: Pick<PermisoLeido, "inspecciones" | "retenciones"> | null
 }
 
 // Crea el permiso y, si se pide, carga la lista estándar de Miami-Dade ya ligada
@@ -59,7 +65,13 @@ export async function crearPermiso(proyectoId: string, d: DatosPermiso): Promise
       url_solicitud: URL_SOLICITUD_MIAMI_DADE,
       telefono_inspecciones: TEL_INSPECCIONES_MIAMI_DADE,
       telefono_bomberos: TEL_BOMBEROS_MIAMI_DADE,
-      retenciones: d.usar_plantilla ? RETENCIONES_MIAMI_DADE : [],
+      retenciones: d.leido
+        ? d.leido.retenciones.map((r) => ({
+            codigo: r.codigo,
+            descripcion: retencionPlantilla(r.codigo)?.descripcion ?? r.descripcion,
+            cumplida: false,
+          }))
+        : d.usar_plantilla ? RETENCIONES_MIAMI_DADE : [],
     })
     .select("id")
     .single()
@@ -70,7 +82,7 @@ export async function crearPermiso(proyectoId: string, d: DatosPermiso): Promise
     return { error: error.message }
   }
 
-  if (d.usar_plantilla) {
+  if (d.leido || d.usar_plantilla) {
     const { data: acts } = await supabase
       .from("actividades")
       .select("id, nombre, procesos ( nombre )")
@@ -82,7 +94,34 @@ export async function crearPermiso(proyectoId: string, d: DatosPermiso): Promise
       proceso: (a.procesos?.nombre as string | undefined) ?? null,
     }))
 
-    const filas = PLANTILLA_MIAMI_DADE.map((p, idx) => ({
+    // Lista de inspecciones a crear: lo leído del PDF (emparejado con la
+    // plantilla para saber la etapa y las actividades) o la plantilla completa.
+    type Fila = { clave: string | null; etapa: string; etapaOrden: number; area: string; codigo: string; nombre: string; palabras: string[]; depende: string[] }
+    let lista: Fila[] = []
+    if (d.leido && d.leido.inspecciones.length > 0) {
+      lista = d.leido.inspecciones.map((i) => {
+        const t = buscarPlantilla(i.disciplina, i.clase_codigo, i.codigo)
+        return t
+          ? { clave: t.clave, etapa: t.etapa, etapaOrden: t.etapaOrden, area: t.area, codigo: t.codigo, nombre: t.nombre, palabras: t.palabras, depende: t.depende ?? [] }
+          : {
+              clave: null,
+              etapa: "7. Otras inspecciones (revisa cuándo pedirlas)",
+              etapaOrden: 7,
+              area: `${i.disciplina.charAt(0).toUpperCase()}${i.disciplina.slice(1)} · ${i.clase_nombre || i.clase_codigo}`,
+              codigo: i.codigo,
+              nombre: i.nombre,
+              palabras: [],
+              depende: [],
+            }
+      })
+    } else {
+      lista = PLANTILLA_MIAMI_DADE.map((p) => ({
+        clave: p.clave, etapa: p.etapa, etapaOrden: p.etapaOrden, area: p.area, codigo: p.codigo,
+        nombre: p.nombre, palabras: p.palabras, depende: p.depende ?? [],
+      }))
+    }
+
+    const filas = lista.map((p, idx) => ({
       empresa_id: empresaId,
       proyecto_id: proyectoId,
       permiso_id: permiso.id,
@@ -92,18 +131,19 @@ export async function crearPermiso(proyectoId: string, d: DatosPermiso): Promise
       codigo: p.codigo,
       nombre: p.nombre,
       orden: idx,
-      actividades_ids: sugerirActividades(p.palabras, actividades),
+      actividades_ids: p.palabras.length ? sugerirActividades(p.palabras, actividades) : [],
     }))
     const { data: creadas, error: errIns } = await supabase.from("proyecto_inspecciones").insert(filas).select("id, orden")
     if (errIns) return { error: errIns.message }
 
-    // dependencias (framing ← rough, final ← finales): se resuelven por clave
+    // dependencias (framing <- rough, final <- finales): se resuelven por clave
     const idPorClave = new Map<string, string>()
     for (const c of (creadas ?? []) as { id: string; orden: number }[]) {
-      idPorClave.set(PLANTILLA_MIAMI_DADE[c.orden].clave, c.id)
+      const k = lista[c.orden].clave
+      if (k) idPorClave.set(k, c.id)
     }
-    for (const p of PLANTILLA_MIAMI_DADE) {
-      if (!p.depende?.length) continue
+    for (const p of lista) {
+      if (!p.clave || !p.depende.length) continue
       const id = idPorClave.get(p.clave)
       const deps = p.depende.map((k) => idPorClave.get(k)).filter(Boolean) as string[]
       if (id && deps.length) await supabase.from("proyecto_inspecciones").update({ depende_de: deps }).eq("id", id)

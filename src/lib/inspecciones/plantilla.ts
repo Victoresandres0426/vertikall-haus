@@ -117,3 +117,41 @@ export function sugerirActividades(
     })
     .map((a) => a.id)
 }
+
+// ── Clase de permiso de cada entrada (para emparejar lo leído del PDF) ──
+// La tarjeta agrupa las inspecciones por "clase" (ej. BUILDING - 0082 WINDOWS).
+const CLASES: Record<string, [Disciplina, string]> = {
+  "plumb-012": ["plumbing", "0005"],
+  "mech-ac-023": ["mechanical", "0003"], "mech-vent-023": ["mechanical", "0041"],
+  "plumb-015": ["plumbing", "0001"], "plumb-018": ["plumbing", "0001"],
+  "elec-074": ["electrical", "0001"], "bld-004": ["building", "0002"], "bld-006": ["building", "0002"],
+  "elec-006": ["electrical", "0001"], "bld-005": ["building", "0002"], "bld-072": ["building", "0002"],
+  "roof-059": ["building", "0092"],
+  "mech-ac-002": ["mechanical", "0003"], "mech-heat-002": ["mechanical", "0010"], "mech-vent-002": ["mechanical", "0041"],
+  "mech-ac-029": ["mechanical", "0003"], "plumb-002": ["plumbing", "0001"], "elec-002": ["electrical", "0001"],
+  "bld-007": ["building", "0002"], "win-007": ["building", "0082"],
+  "bld-071": ["building", "0002"], "bld-073": ["building", "0002"],
+  "win-001": ["building", "0082"], "roof-001": ["building", "0092"], "gar-001": ["building", "0022"],
+  "mech-ac-001": ["mechanical", "0003"], "mech-heat-001": ["mechanical", "0010"], "mech-vent-001": ["mechanical", "0041"],
+  "plumb-001": ["plumbing", "0001"], "elec-001": ["electrical", "0001"],
+  "bld-108": ["building", "0002"], "bld-001": ["building", "0002"],
+}
+
+const soloDigitos = (t: string, largo: number) => t.replace(/\D/g, "").padStart(largo, "0")
+
+// Empareja una inspección leída del PDF con la plantilla (por disciplina + clase + código de 3 dígitos).
+export function buscarPlantilla(disciplina: string, clase: string, codigo: string): PlantillaInspeccion | null {
+  const d = disciplina.toLowerCase()
+  const c = soloDigitos(clase, 4)
+  const k = soloDigitos(codigo, 3)
+  return (
+    PLANTILLA_MIAMI_DADE.find((p) => {
+      const cl = CLASES[p.clave]
+      return cl && cl[0] === d && cl[1] === c && p.codigo === k
+    }) ?? null
+  )
+}
+
+export function retencionPlantilla(codigo: string): Retencion | null {
+  return RETENCIONES_MIAMI_DADE.find((r) => r.codigo === soloDigitos(codigo, 3)) ?? null
+}

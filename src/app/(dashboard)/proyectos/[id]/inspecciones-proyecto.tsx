@@ -1,9 +1,9 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useMemo, useRef, useState, useTransition } from "react"
 import {
   ClipboardCheck, ExternalLink, Phone, Copy, Check, ChevronDown, ChevronRight,
-  AlertTriangle, Link2, Trash2, Clock,
+  AlertTriangle, Link2, Trash2, Clock, UploadCloud, Loader2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -12,6 +12,7 @@ import {
   type InspeccionDB, type ActividadAvance, type InspeccionCalculada,
 } from "@/lib/inspecciones/calculo"
 import type { Retencion } from "@/lib/inspecciones/plantilla"
+import { leerPermisoConIA, type PermisoLeido } from "./inspecciones-ia"
 import {
   crearPermiso, vincularActividades, actualizarInspeccion, eliminarInspeccion,
   actualizarRetencion, eliminarPermiso,
@@ -55,6 +56,32 @@ function FormPermiso({ proyectoId, direccionInicial }: { proyectoId: string; dir
   const [plantilla, setPlantilla] = useState(true)
   const [error, setError] = useState("")
   const [isPending, startTransition] = useTransition()
+  const [leyendo, setLeyendo] = useState(false)
+  const [leido, setLeido] = useState<PermisoLeido | null>(null)
+  const archivoRef = useRef<HTMLInputElement>(null)
+
+  const leerArchivo = async (archivo: File | undefined) => {
+    if (!archivo) return
+    setLeyendo(true)
+    setError("")
+    setLeido(null)
+    const fd = new FormData()
+    fd.append("archivo", archivo)
+    const res = await leerPermisoConIA(fd)
+    setLeyendo(false)
+    if (archivoRef.current) archivoRef.current.value = ""
+    if (res.error || !res.datos) {
+      setError(res.error ?? "No se pudo leer el archivo.")
+      return
+    }
+    const d = res.datos
+    setLeido(d)
+    setNumero(d.numero_permiso)
+    setProceso(d.numero_proceso ?? "")
+    setFolio(d.folio ?? "")
+    if (d.direccion) setDireccion(d.direccion)
+    setEmision(d.fecha_emision ?? "")
+  }
 
   const enviar = () => {
     setError("")
@@ -62,6 +89,7 @@ function FormPermiso({ proyectoId, direccionInicial }: { proyectoId: string; dir
       const res = await crearPermiso(proyectoId, {
         numero_permiso: numero, numero_proceso: proceso, folio, direccion,
         fecha_emision: emision, usar_plantilla: plantilla,
+        leido: leido ? { inspecciones: leido.inspecciones, retenciones: leido.retenciones } : null,
       })
       if (res.error) setError(res.error)
     })
@@ -78,6 +106,24 @@ function FormPermiso({ proyectoId, direccionInicial }: { proyectoId: string; dir
           inspecciones, las liga al avance real de las actividades y te avisa cuándo pedir cada una.
         </p>
       </div>
+      <label className={cn(
+        "flex flex-col items-center justify-center gap-1 border-2 border-dashed rounded-xl px-4 py-5 text-center cursor-pointer transition-colors",
+        leyendo ? "border-slate-200 bg-slate-50" : "border-blue-300 bg-blue-50 hover:bg-blue-100"
+      )}>
+        {leyendo ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : <UploadCloud className="h-5 w-5 text-blue-600" />}
+        <span className="text-sm font-medium text-slate-800">
+          {leyendo ? "Leyendo la tarjeta del permiso…" : "Subir la tarjeta del permiso (PDF) y que la app lea los datos"}
+        </span>
+        <span className="text-xs text-slate-500">Toma unos 20–30 segundos. Después puedes revisar y corregir los campos.</span>
+        <input ref={archivoRef} type="file" accept="application/pdf,image/*" className="hidden" disabled={leyendo}
+          onChange={(e) => leerArchivo(e.target.files?.[0])} />
+      </label>
+      {leido && (
+        <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+          Leí el permiso {leido.numero_permiso}: {leido.inspecciones.length} inspecciones y {leido.retenciones.length} retenciones.
+          Revisa los campos y pulsa «Cargar permiso».
+        </p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="text-xs text-slate-500">Permit # *
           <input className={cn(inputCls, "w-full mt-1")} value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="2027004930" />
@@ -95,14 +141,14 @@ function FormPermiso({ proyectoId, direccionInicial }: { proyectoId: string; dir
           <input className={cn(inputCls, "w-full mt-1")} value={direccion} onChange={(e) => setDireccion(e.target.value)} placeholder="13301 SW 41 ST" />
         </label>
       </div>
-      <label className="flex items-start gap-2 text-sm text-slate-700">
+      {!leido && <label className="flex items-start gap-2 text-sm text-slate-700">
         <input type="checkbox" checked={plantilla} onChange={(e) => setPlantilla(e.target.checked)} className="mt-1" />
         <span>
           Cargar la lista estándar de Miami-Dade para vivienda nueva (Building, Mechanical, Plumbing, Electrical, techo,
           ventanas, garage) y las retenciones previas al final.
           <span className="block text-xs text-slate-400">Después puedes quitar las que tu permiso no pida.</span>
         </span>
-      </label>
+      </label>}
       {error && <p className="text-xs text-red-600">{error}</p>}
       <Button onClick={enviar} isLoading={isPending}>Cargar permiso</Button>
     </div>

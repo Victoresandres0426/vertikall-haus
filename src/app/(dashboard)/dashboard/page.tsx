@@ -13,6 +13,9 @@ import { getProyectoActivoId, resolverProyectoActivo } from "@/lib/proyecto-acti
 import { FichaProyecto } from "../proyectos/[id]/ficha-proyecto"
 import { NuevoProyectoBoton } from "../proyectos/nuevo-proyecto-boton"
 
+// La lectura del permiso con IA (acción del servidor) puede tardar ~30 s.
+export const maxDuration = 60
+
 export default async function DashboardPage({
   searchParams,
 }: {
