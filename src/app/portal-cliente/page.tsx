@@ -46,6 +46,19 @@ export default async function PortalClientePage() {
 
   const estadoProyectoLabelActivo = facturaEnIngles ? estadoProyectoLabelEn : estadoProyectoLabel
 
+  // El subcontratista no debe ver el monto total del proyecto: en su lugar se
+  // muestra el total de SU(S) contrato(s) activo(s) en este proyecto.
+  let montoSubcontrato: number | null = null
+  if (esSubcontratista) {
+    try {
+      const { data } = await supabase.rpc("sub_mis_contratos")
+      const contratos = ((data as { contratos?: { monto_contrato: number }[] } | null)?.contratos ?? [])
+      montoSubcontrato = contratos.reduce((sum, c) => sum + Number(c.monto_contrato ?? 0), 0)
+    } catch {
+      montoSubcontrato = null // migración 168 aún sin correr
+    }
+  }
+
   // El colaborador externo (diseñador/arquitecto) ve todo lo mismo que
   // el cliente EXCEPTO Facturas, y además tiene una sección exclusiva
   // de Archivos/planos -- el cliente NO la ve (el dueño pidió que
@@ -134,8 +147,14 @@ export default async function PortalClientePage() {
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-400">{tf.montoContratado}</p>
-              <p className="text-sm font-semibold text-slate-800">{formatoMoneda(proyecto.presupuesto_venta)}</p>
+              <p className="text-xs text-slate-400">
+                {esSubcontratista ? (facturaEnIngles ? "My contract" : "Mi contrato") : tf.montoContratado}
+              </p>
+              <p className="text-sm font-semibold text-slate-800">
+                {esSubcontratista
+                  ? (montoSubcontrato != null && montoSubcontrato > 0 ? formatoMoneda(montoSubcontrato) : "—")
+                  : formatoMoneda(proyecto.presupuesto_venta)}
+              </p>
             </div>
           </div>
 
