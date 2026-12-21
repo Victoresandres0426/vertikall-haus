@@ -11,11 +11,11 @@ import {
   calcularInspecciones, vencimientoPermiso, textoSolicitud,
   type InspeccionDB, type ActividadAvance, type InspeccionCalculada,
 } from "@/lib/inspecciones/calculo"
-import type { Retencion } from "@/lib/inspecciones/plantilla"
+import { JURISDICCIONES, REGLA_SOLICITUD_MIAMI_DADE, URL_SEGUIMIENTO_MIAMI_DADE, type Retencion } from "@/lib/inspecciones/plantilla"
 import { leerPermisoConIA, type PermisoLeido } from "./inspecciones-ia"
 import {
   crearPermiso, vincularActividades, actualizarInspeccion, eliminarInspeccion,
-  actualizarRetencion, eliminarPermiso,
+  actualizarRetencion, eliminarPermiso, actualizarContactoPermiso,
 } from "./inspecciones-actions"
 
 export type PermisoDB = {
@@ -156,6 +156,88 @@ function FormPermiso({ proyectoId, direccionInicial }: { proyectoId: string; dir
 }
 
 // ──────────────────────────────────────────────
+// Jurisdicción: enlace y teléfonos editables por proyecto
+// ──────────────────────────────────────────────
+const esMiamiDade = (p: { url_solicitud: string; jurisdiccion: string }) =>
+  /miamidade\.gov/i.test(p.url_solicitud) || /miami-dade/i.test(p.jurisdiccion)
+
+function EditorJurisdiccion({ proyectoId, permiso }: { proyectoId: string; permiso: PermisoDB }) {
+  const [abierto, setAbierto] = useState(false)
+  const [jur, setJur] = useState(permiso.jurisdiccion)
+  const [url, setUrl] = useState(permiso.url_solicitud)
+  const [telI, setTelI] = useState(permiso.telefono_inspecciones ?? "")
+  const [telB, setTelB] = useState(permiso.telefono_bomberos ?? "")
+  const [error, setError] = useState("")
+  const [isPending, startTransition] = useTransition()
+
+  const aplicarPreset = (nombre: string) => {
+    const j = JURISDICCIONES.find((x) => x.nombre === nombre)
+    if (!j) return
+    setJur(j.nombre); setUrl(j.url); setTelI(j.telInspecciones); setTelB(j.telBomberos)
+  }
+
+  const guardar = () => {
+    setError("")
+    startTransition(async () => {
+      const r = await actualizarContactoPermiso(proyectoId, permiso.id, {
+        jurisdiccion: jur, url_solicitud: url, telefono_inspecciones: telI, telefono_bomberos: telB,
+      })
+      if (r.error) setError(r.error)
+      else setAbierto(false)
+    })
+  }
+
+  const campo = "w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm"
+  return (
+    <div className="w-full">
+      <button type="button" onClick={() => setAbierto(!abierto)} className="text-xs text-slate-500 hover:text-slate-800 underline">
+        {abierto ? "Cerrar" : "Cambiar ciudad / enlace de solicitud"}
+      </button>
+      {abierto && (
+        <div className="mt-2 grid sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <label className="sm:col-span-2 text-xs text-slate-500">
+            Usar datos de
+            <select className={campo} defaultValue="" onChange={(e) => aplicarPreset(e.target.value)}>
+              <option value="">— elegir ciudad/condado —</option>
+              {JURISDICCIONES.map((j) => <option key={j.nombre} value={j.nombre}>{j.nombre}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-slate-500">Jurisdicción
+            <input className={campo} value={jur} onChange={(e) => setJur(e.target.value)} />
+          </label>
+          <label className="text-xs text-slate-500">Enlace donde se solicita la inspección
+            <input className={campo} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." />
+          </label>
+          <label className="text-xs text-slate-500">Teléfono de inspecciones
+            <input className={campo} value={telI} onChange={(e) => setTelI(e.target.value)} />
+          </label>
+          <label className="text-xs text-slate-500">Teléfono de bomberos
+            <input className={campo} value={telB} onChange={(e) => setTelB(e.target.value)} />
+          </label>
+          {error && <p className="sm:col-span-2 text-xs text-red-600">{error}</p>}
+          <div className="sm:col-span-2">
+            <Button onClick={guardar} isLoading={isPending}>Guardar</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function textoParaClaude(permiso: PermisoDB, insp: InspeccionCalculada): string {
+  return [
+    "Solicita esta inspección en el portal de la ciudad usando el navegador (Claude in Chrome).",
+    `Abre: ${permiso.url_solicitud}`,
+    `Permiso #: ${permiso.numero_permiso}`,
+    `Código de inspección: ${insp.codigo} — ${insp.nombre}`,
+    permiso.direccion ? `Dirección de la obra: ${permiso.direccion}` : "",
+    permiso.folio ? `Folio: ${permiso.folio}` : "",
+    "Fecha deseada: el próximo día hábil disponible (la solicitud debe hacerse antes de las 4 PM del día hábil previo).",
+    "Llena todos los campos y DETENTE antes de enviar: muéstrame un resumen y espera mi confirmación para pulsar el botón final.",
+  ].filter(Boolean).join("\n")
+}
+
+// ──────────────────────────────────────────────
 // Tarjeta "por pedir ahora"
 // ──────────────────────────────────────────────
 function TarjetaPorPedir({ proyectoId, permiso, insp, puedeGestionar }: {
@@ -169,6 +251,15 @@ function TarjetaPorPedir({ proyectoId, permiso, insp, puedeGestionar }: {
       await navigator.clipboard.writeText(textoSolicitud(permiso, insp))
       setCopiado(true)
       setTimeout(() => setCopiado(false), 2000)
+    } catch { /* sin portapapeles */ }
+  }
+
+  const [copiadoIA, setCopiadoIA] = useState(false)
+  const copiarParaClaude = async () => {
+    try {
+      await navigator.clipboard.writeText(textoParaClaude(permiso, insp))
+      setCopiadoIA(true)
+      setTimeout(() => setCopiadoIA(false), 2000)
     } catch { /* sin portapapeles */ }
   }
 
@@ -210,6 +301,10 @@ function TarjetaPorPedir({ proyectoId, permiso, insp, puedeGestionar }: {
         {permiso.folio && <p>Folio: {permiso.folio}</p>}
       </div>
 
+      {!esBomberos && esMiamiDade(permiso) && (
+        <p className="text-xs text-slate-600">{REGLA_SOLICITUD_MIAMI_DADE}</p>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {esBomberos ? (
           permiso.telefono_bomberos && (
@@ -225,6 +320,11 @@ function TarjetaPorPedir({ proyectoId, permiso, insp, puedeGestionar }: {
         <button type="button" onClick={copiar} className="inline-flex items-center gap-1.5 text-sm font-medium border border-slate-300 bg-white rounded-lg px-3 py-1.5 hover:bg-slate-50">
           {copiado ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copiado ? "Copiado" : "Copiar datos"}
         </button>
+        {!esBomberos && (
+          <button type="button" onClick={copiarParaClaude} title="Copia una instrucción lista para pegársela a Claude, que llena el formulario y se detiene antes de enviar" className="inline-flex items-center gap-1.5 text-sm font-medium border border-slate-300 bg-white rounded-lg px-3 py-1.5 hover:bg-slate-50">
+            {copiadoIA ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copiadoIA ? "Copiado" : "Copiar para Claude"}
+          </button>
+        )}
         {!esBomberos && permiso.telefono_inspecciones && (
           <a href={`tel:${permiso.telefono_inspecciones.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1.5 text-sm font-medium border border-slate-300 bg-white rounded-lg px-3 py-1.5 hover:bg-slate-50">
             <Phone className="h-4 w-4" /> {permiso.telefono_inspecciones}
@@ -452,10 +552,16 @@ export function InspeccionesProyecto({
             <a href={permiso.url_solicitud} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
               <ExternalLink className="h-3.5 w-3.5" /> Solicitar inspección en línea
             </a>
+            {esMiamiDade(permiso) && (
+              <a href={URL_SEGUIMIENTO_MIAMI_DADE} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
+                <ExternalLink className="h-3.5 w-3.5" /> Ver ruta del inspector (seguimiento)
+              </a>
+            )}
             {permiso.telefono_inspecciones && <span className="text-xs text-slate-500 flex items-center gap-1"><Phone className="h-3.5 w-3.5" /> {permiso.telefono_inspecciones} (7–8 AM)</span>}
             {permiso.telefono_bomberos && <span className="text-xs text-slate-500 flex items-center gap-1"><Phone className="h-3.5 w-3.5" /> Bomberos {permiso.telefono_bomberos}</span>}
           </div>
         </div>
+        {puedeGestionar && <EditorJurisdiccion key={permiso.id} proyectoId={proyectoId} permiso={permiso} />}
       </div>
 
       {sinLigar > 0 && (

@@ -220,6 +220,29 @@ export async function actualizarRetencion(
   return {}
 }
 
+export async function actualizarContactoPermiso(
+  proyectoId: string,
+  permisoId: string,
+  datos: { jurisdiccion: string; url_solicitud: string; telefono_inspecciones: string; telefono_bomberos: string }
+): Promise<{ error?: string }> {
+  const ctx = await contexto()
+  if ("error" in ctx) return { error: ctx.error }
+  const url = datos.url_solicitud.trim()
+  if (!/^https?:\/\//i.test(url)) return { error: "El enlace debe empezar con https://" }
+  const { error } = await ctx.supabase
+    .from("proyecto_permisos")
+    .update({
+      jurisdiccion: datos.jurisdiccion.trim() || "Jurisdicción",
+      url_solicitud: url,
+      telefono_inspecciones: datos.telefono_inspecciones.trim() || null,
+      telefono_bomberos: datos.telefono_bomberos.trim() || null,
+    })
+    .eq("id", permisoId)
+  if (error) return { error: error.message }
+  refrescar(proyectoId)
+  return {}
+}
+
 export async function eliminarPermiso(proyectoId: string, permisoId: string): Promise<{ error?: string }> {
   const ctx = await contexto()
   if ("error" in ctx) return { error: ctx.error }

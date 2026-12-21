@@ -97,7 +97,18 @@ export const RETENCIONES_MIAMI_DADE: Retencion[] = [
   { codigo: "119", descripcion: "Final: ver hoja de datos de zonificación (ZNG)", cumplida: false },
 ]
 
-export const URL_SOLICITUD_MIAMI_DADE = "https://www.miamidade.gov/building"
+// Página donde se programa/cancela la inspección (necesita # de permiso y el
+// código de 3 dígitos de la inspección). Seguimiento: ruta del día del inspector.
+export const URL_SOLICITUD_MIAMI_DADE = "https://www.miamidade.gov/Apps/RER/ePermittingMenu/Home/Permits"
+export const URL_SEGUIMIENTO_MIAMI_DADE = "https://www.miamidade.gov/Apps/RER/Mobile3/Home/PermitRoutes"
+export const REGLA_SOLICITUD_MIAMI_DADE =
+  "Se solicita de lunes a viernes, un día hábil antes de la fecha deseada y antes de las 4 PM. Inspecciones de 8 AM a 3:30 PM. Llevar en obra los planos sellados y la tarjeta del permiso, con la dirección visible desde la calle."
+
+// Jurisdicciones con datos verificados. Para cualquier otra ciudad se elige
+// "Otra" y se escribe el enlace y teléfonos a mano en la pestaña Inspecciones.
+export const JURISDICCIONES: { nombre: string; url: string; telInspecciones: string; telBomberos: string }[] = [
+  { nombre: "Miami-Dade County", url: URL_SOLICITUD_MIAMI_DADE, telInspecciones: "(786) 315-2100", telBomberos: "(786) 315-2770" },
+]
 export const TEL_INSPECCIONES_MIAMI_DADE = "(786) 315-2100"
 export const TEL_BOMBEROS_MIAMI_DADE = "(786) 315-2770"
 
