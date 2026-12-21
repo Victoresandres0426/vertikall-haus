@@ -88,7 +88,7 @@ export function InvitarUsuarioButton({
 }) {
   const [open, setOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  const [result, setResult] = useState<{ token?: string; email?: string; error?: string } | null>(null)
+  const [result, setResult] = useState<{ token?: string; email?: string; error?: string; agregado?: boolean; nombre?: string } | null>(null)
   const [rolSeleccionado, setRolSeleccionado] = useState("capataz")
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -134,7 +134,26 @@ export function InvitarUsuarioButton({
             </div>
 
             <div className="p-6">
-              {!inviteLink ? (
+              {result?.agregado ? (
+                <div className="space-y-4 text-center">
+                  <div className="flex items-center justify-center w-12 h-12 rounded-full bg-emerald-100 mx-auto">
+                    <Check className="h-6 w-6 text-emerald-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 mb-0.5">¡Proyecto agregado!</p>
+                    <p className="text-xs text-slate-500">
+                      {result.nombre ?? result.email} ya tenía cuenta, así que no necesita un link nuevo: entra con su
+                      correo y contraseña de siempre y verá el selector de proyecto arriba del portal.
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleClose}
+                    className="w-full border border-slate-200 text-slate-700 rounded-lg py-2 text-sm font-medium hover:bg-slate-50 transition-colors"
+                  >
+                    Listo
+                  </button>
+                </div>
+              ) : !inviteLink ? (
                 <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">

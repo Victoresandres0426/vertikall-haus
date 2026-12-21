@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import { Pencil, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { actualizarRolUsuario, cambiarActivoUsuario, actualizarTituloUsuario } from "./actions"
+import { actualizarRolUsuario, cambiarActivoUsuario, actualizarTituloUsuario, actualizarProyectosUsuario } from "./actions"
 
 type Usuario = {
   id: string
@@ -12,7 +12,13 @@ type Usuario = {
   rol: string
   activo: boolean
   titulo_colaborador?: string | null
+  proyecto_id?: string | null
+  proyecto_ids?: string[]
 }
+
+type ProyectoOpcion = { id: string; codigo: string; nombre: string }
+
+const ROLES_PORTAL = ["cliente", "colaborador_externo", "subcontratista"]
 
 const ROLES_PROTEGIDOS = ["dueno", "superadmin"]
 
@@ -25,12 +31,14 @@ const ROLES_ASIGNABLES = ["capataz", "project_manager", "administrador", "dueno"
 
 export function EquipoLista({
   equipo,
+  proyectos = [],
   perfilActualId,
   perfilActualRol,
   rolLabel,
   rolColor,
 }: {
   equipo: Usuario[]
+  proyectos?: ProyectoOpcion[]
   perfilActualId: string
   perfilActualRol: string
   rolLabel: Record<string, string>
@@ -75,6 +83,15 @@ export function EquipoLista({
                   )}
                 </div>
                 <p className="text-xs text-slate-400">{u.email}</p>
+                {ROLES_PORTAL.includes(u.rol) && (
+                  <p className="text-xs text-slate-400">
+                    {(u.proyecto_ids ?? []).length === 0
+                      ? "Sin proyecto asignado"
+                      : `Proyecto${(u.proyecto_ids ?? []).length === 1 ? "" : "s"}: ${(u.proyecto_ids ?? [])
+                          .map((id) => proyectos.find((p) => p.id === id)?.nombre ?? "—")
+                          .join(" · ")}`}
+                  </p>
+                )}
               </div>
               <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium shrink-0", rolColor[u.rol] ?? "bg-slate-100 text-slate-600")}>
                 {rolLabel[u.rol] ?? u.rol}
@@ -93,6 +110,7 @@ export function EquipoLista({
             {editando && (
               <FilaEdicion
                 usuario={u}
+                proyectos={proyectos}
                 rolLabel={rolLabel}
                 puedeEditarRolYActivo={puedeEditarEste}
                 onDone={() => setEditandoId(null)}
@@ -107,11 +125,13 @@ export function EquipoLista({
 
 function FilaEdicion({
   usuario,
+  proyectos,
   rolLabel,
   puedeEditarRolYActivo,
   onDone,
 }: {
   usuario: Usuario
+  proyectos: ProyectoOpcion[]
   rolLabel: Record<string, string>
   puedeEditarRolYActivo: boolean
   onDone: () => void
@@ -121,6 +141,21 @@ function FilaEdicion({
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState("")
   const [tituloGuardado, setTituloGuardado] = useState(false)
+  const idsIniciales = usuario.proyecto_ids ?? (usuario.proyecto_id ? [usuario.proyecto_id] : [])
+  const [proyectosSel, setProyectosSel] = useState<string[]>(idsIniciales)
+  const [proyectoGuardado, setProyectoGuardado] = useState(false)
+  const cambioProyectos =
+    proyectosSel.length !== idsIniciales.length || proyectosSel.some((id) => !idsIniciales.includes(id))
+
+  const handleGuardarProyectos = () => {
+    setError("")
+    setProyectoGuardado(false)
+    startTransition(async () => {
+      const res = await actualizarProyectosUsuario(usuario.id, proyectosSel)
+      if (res.error) setError(res.error)
+      else setProyectoGuardado(true)
+    })
+  }
 
   const handleGuardarRol = () => {
     if (rol === usuario.rol) return
@@ -190,6 +225,38 @@ function FilaEdicion({
           >
             {usuario.activo ? "Desactivar" : "Reactivar"}
           </button>
+        </div>
+      )}
+
+      {puedeEditarRolYActivo && ROLES_PORTAL.includes(usuario.rol) && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[11px] font-medium text-slate-500">Proyectos a los que puede entrar</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {proyectos.map((p) => (
+              <label key={p.id} className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={proyectosSel.includes(p.id)}
+                  disabled={isPending}
+                  onChange={(e) => {
+                    setProyectoGuardado(false)
+                    setProyectosSel(e.target.checked ? [...proyectosSel, p.id] : proyectosSel.filter((x) => x !== p.id))
+                  }}
+                />
+                {p.codigo ? `${p.codigo} — ` : ""}{p.nombre}
+              </label>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleGuardarProyectos}
+              disabled={isPending || !cambioProyectos}
+              className="text-xs font-medium text-white bg-slate-900 hover:bg-slate-700 disabled:opacity-40 rounded-lg px-3 py-1.5"
+            >
+              Guardar proyectos
+            </button>
+            {proyectoGuardado && <span className="text-xs font-medium text-emerald-600">✓ Guardado</span>}
+          </div>
         </div>
       )}
 

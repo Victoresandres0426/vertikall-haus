@@ -11,7 +11,7 @@ type RolValido = typeof ROLES_VALIDOS[number]
 // todos requieren un proyecto asignado al invitar.
 const ROLES_PORTAL = ["cliente", "colaborador_externo", "subcontratista"] as const
 
-export async function invitarUsuario(formData: FormData): Promise<{ error?: string; token?: string; email?: string }> {
+export async function invitarUsuario(formData: FormData): Promise<{ error?: string; token?: string; email?: string; agregado?: boolean; nombre?: string }> {
   const email = (formData.get("email") as string)?.toLowerCase().trim()
   const nombre = (formData.get("nombre") as string)?.trim()
   const rol = formData.get("rol") as string
@@ -69,12 +69,31 @@ export async function invitarUsuario(formData: FormData): Promise<{ error?: stri
   // Verificar que el email no esté ya registrado
   const { data: yaExiste } = await supabase
     .from("perfiles_usuario")
-    .select("id")
+    .select("id, rol, nombre_completo, proyecto_id")
     .eq("email", email)
     .eq("empresa_id", perfil.empresa_id)
     .single()
 
-  if (yaExiste) return { error: "Ese correo ya tiene una cuenta en tu empresa" }
+  if (yaExiste) {
+    // Cuenta de portal que ya existe + invitación a otro proyecto de portal:
+    // no hace falta una cuenta nueva, se le agrega el proyecto a su lista.
+    const esPortalExistente = ROLES_PORTAL.includes(yaExiste.rol as typeof ROLES_PORTAL[number])
+    if (esPortalExistente && ROLES_PORTAL.includes(rol as typeof ROLES_PORTAL[number]) && proyectoId) {
+      const { error: errPP } = await supabase.from("perfil_proyectos").upsert(
+        { usuario_id: yaExiste.id, proyecto_id: proyectoId, empresa_id: perfil.empresa_id },
+        { onConflict: "usuario_id,proyecto_id" }
+      )
+      if (errPP) {
+        return { error: errPP.message.includes("perfil_proyectos") ? "Falta correr la migración 173 en Supabase." : errPP.message }
+      }
+      if (!yaExiste.proyecto_id) {
+        await supabase.from("perfiles_usuario").update({ proyecto_id: proyectoId }).eq("id", yaExiste.id)
+      }
+      revalidatePath("/configuracion")
+      return { agregado: true, email, nombre: yaExiste.nombre_completo as string }
+    }
+    return { error: "Ese correo ya tiene una cuenta en tu empresa" }
+  }
 
   // Crear invitación (desactivar invitaciones previas del mismo email)
   await supabase
@@ -311,6 +330,55 @@ export async function guardarDatosPago(datos: Record<string, string>): Promise<{
     if (error.message?.includes("sin_permisos")) return { error: "No tienes permisos para editar los datos de pago" }
     return { error: "No se pudo guardar. ¿Corriste la migración 147?" }
   }
+
+  revalidatePath("/configuracion")
+  return {}
+}
+
+// Define TODOS los proyectos a los que una cuenta del portal (cliente, colaborador
+// externo o subcontratista) puede entrar. La cuenta ve uno a la vez (el "proyecto
+// actual") y cambia entre ellos desde el portal; aquí se conserva el actual si
+// sigue en la lista, o se pasa al primero.
+export async function actualizarProyectosUsuario(usuarioId: string, proyectoIds: string[]): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  const check = await verificarPermisoGestionEquipo(supabase, usuarioId)
+  if (check.error) return { error: check.error }
+
+  if (!ROLES_PORTAL.includes((check.targetRolActual ?? "") as typeof ROLES_PORTAL[number])) {
+    return { error: "Los proyectos solo se asignan a clientes, colaboradores externos y subcontratistas" }
+  }
+
+  const ids = Array.from(new Set(proyectoIds))
+  if (ids.length > 0) {
+    const { data: validos } = await supabase
+      .from("proyectos")
+      .select("id")
+      .in("id", ids)
+      .eq("empresa_id", check.empresaId!)
+    if ((validos ?? []).length !== ids.length) return { error: "Algún proyecto no es válido" }
+  }
+
+  const { data: actual } = await supabase.from("perfiles_usuario").select("proyecto_id").eq("id", usuarioId).single()
+  const nuevoActual = actual?.proyecto_id && ids.includes(actual.proyecto_id) ? actual.proyecto_id : (ids[0] ?? null)
+
+  const { error: errDel } = await supabase.from("perfil_proyectos").delete().eq("usuario_id", usuarioId)
+  if (errDel) {
+    return { error: errDel.message.includes("perfil_proyectos") ? "Falta correr la migración 173 en Supabase." : errDel.message }
+  }
+  if (ids.length > 0) {
+    const { error: errIns } = await supabase
+      .from("perfil_proyectos")
+      .insert(ids.map((proyecto_id) => ({ usuario_id: usuarioId, proyecto_id, empresa_id: check.empresaId! })))
+    if (errIns) return { error: errIns.message }
+  }
+
+  const { data, error } = await supabase
+    .from("perfiles_usuario")
+    .update({ proyecto_id: nuevoActual })
+    .eq("id", usuarioId)
+    .select("id")
+    .single()
+  if (error || !data) return { error: "No se pudo actualizar la cuenta (sin permiso o cuenta no encontrada)." }
 
   revalidatePath("/configuracion")
   return {}

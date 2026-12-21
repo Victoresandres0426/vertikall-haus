@@ -39,6 +39,8 @@ type MiembroEquipo = {
   rol: string
   activo: boolean
   titulo_colaborador: string | null
+  proyecto_id: string | null
+  proyecto_ids?: string[]
 }
 
 type Invitacion = {
@@ -73,10 +75,28 @@ async function getData() {
 
   const { data: equipo } = await supabase
     .from("perfiles_usuario")
-    .select("id, nombre_completo, email, rol, activo, titulo_colaborador")
+    .select("id, nombre_completo, email, rol, activo, titulo_colaborador, proyecto_id")
     .eq("empresa_id", perfil.empresa_id)
     .order("rol")
     .order("nombre_completo")
+
+  // Proyectos a los que cada cuenta de portal puede entrar (migración 173).
+  const proyectosPorUsuario = new Map<string, string[]>()
+  try {
+    const { data: pp, error: errPP } = await supabase
+      .from("perfil_proyectos")
+      .select("usuario_id, proyecto_id")
+      .eq("empresa_id", perfil.empresa_id)
+    if (!errPP) {
+      for (const r of (pp ?? []) as { usuario_id: string; proyecto_id: string }[]) {
+        proyectosPorUsuario.set(r.usuario_id, [...(proyectosPorUsuario.get(r.usuario_id) ?? []), r.proyecto_id])
+      }
+    }
+  } catch { /* migración 173 sin correr */ }
+  const equipoConProyectos = ((equipo ?? []) as MiembroEquipo[]).map((u) => {
+    const ids = proyectosPorUsuario.get(u.id) ?? (u.proyecto_id ? [u.proyecto_id] : [])
+    return { ...u, proyecto_ids: u.proyecto_id && !ids.includes(u.proyecto_id) ? [u.proyecto_id, ...ids] : ids }
+  })
 
   const { data: invitaciones } = await supabase
     .from("invitaciones")
@@ -107,7 +127,7 @@ async function getData() {
   return {
     empresa: empresa as Empresa,
     perfil: perfil as Perfil & { empresa_id: string },
-    equipo: (equipo ?? []) as MiembroEquipo[],
+    equipo: equipoConProyectos,
     invitaciones: (invitaciones ?? []) as Invitacion[],
     proyectos: (proyectos ?? []) as { id: string; codigo: string; nombre: string }[],
     subcontratistas,
@@ -130,6 +150,81 @@ const rolColor: Record<string, string> = {
   administrador: "bg-emerald-100 text-emerald-700",
   capataz: "bg-amber-100 text-amber-700",
   cliente: "bg-sky-100 text-sky-700",
+}
+
+// ── Configuración de la empresa en forma legible (solo lectura) ─────────
+const ETIQUETAS: Record<string, string> = {
+  alerta_amarilla_pct: "Alerta amarilla por atraso",
+  alerta_roja_pct: "Alerta roja por atraso",
+  escalamiento_dueno_pct: "Sobrecosto que se escala al dueño",
+  lead_time_material_local_dias: "Entrega de material local",
+  lead_time_material_especial_dias: "Entrega de material especial",
+  cronograma: "Cronograma",
+  finanzas: "Finanzas",
+  productividad: "Productividad",
+  calidad: "Calidad",
+  logistica: "Logística",
+  gestion: "Gestión",
+  jurisdiccion: "Jurisdicción",
+  periodo_default: "Periodo de nómina",
+  overtime_multiplicador: "Pago de hora extra",
+  horas_jornada: "Horas por jornada",
+}
+
+function valorLegible(key: string, v: unknown): string {
+  if (typeof v === "number") {
+    if (key.endsWith("_pct")) return `${v}%`
+    if (key.endsWith("_dias")) return `${v} ${v === 1 ? "día" : "días"}`
+    if (key === "overtime_multiplicador") return `${v}× el valor de la hora`
+    if (key === "horas_jornada") return `${v} h`
+  }
+  if (typeof v === "string") return v.charAt(0).toUpperCase() + v.slice(1)
+  return String(v)
+}
+
+function ConfigEmpresa({ config }: { config: Record<string, unknown> }) {
+  const umbrales = (config.umbrales ?? null) as Record<string, number> | null
+  const pesos = (config.iidp_pesos ?? null) as Record<string, number> | null
+  const nomina = (config.nomina ?? null) as Record<string, unknown> | null
+  if (!umbrales && !pesos && !nomina) return null
+
+  const Fila = ({ k, v }: { k: string; v: string }) => (
+    <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
+      <span className="text-slate-500">{ETIQUETAS[k] ?? k.replace(/_/g, " ")}</span>
+      <span className="font-medium text-slate-800">{v}</span>
+    </div>
+  )
+
+  return (
+    <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4">
+      {umbrales && (
+        <div>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Umbrales y plazos</p>
+          <div className="divide-y divide-slate-100">
+            {Object.entries(umbrales).map(([k, v]) => <Fila key={k} k={k} v={valorLegible(k, v)} />)}
+          </div>
+        </div>
+      )}
+      {pesos && (
+        <div>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Pesos del índice IIDP</p>
+          <div className="divide-y divide-slate-100">
+            {Object.entries(pesos)
+              .sort((a, b) => Number(b[1]) - Number(a[1]))
+              .map(([k, v]) => <Fila key={k} k={k} v={`${Math.round(Number(v) * 100)}%`} />)}
+          </div>
+        </div>
+      )}
+      {nomina && (
+        <div>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Nómina</p>
+          <div className="divide-y divide-slate-100">
+            {Object.entries(nomina).map(([k, v]) => <Fila key={k} k={k} v={valorLegible(k, v)} />)}
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default async function ConfiguracionPage() {
@@ -218,19 +313,7 @@ export default async function ConfiguracionPage() {
               </div>
 
               {/* Configuración / umbrales */}
-              {puedeInvitar && Object.keys(empresa.configuracion ?? {}).filter((k) => k !== "datos_pago").length > 0 && (
-                <div className="pt-3 border-t border-slate-100">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Umbrales configurados</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {Object.entries(empresa.configuracion).filter(([key]) => key !== "datos_pago").map(([key, val]) => (
-                      <div key={key} className="bg-slate-50 rounded-lg px-3 py-2">
-                        <p className="text-xs text-slate-400 capitalize">{key.replace(/_/g, " ")}</p>
-                        <p className="text-sm font-medium text-slate-700">{typeof val === "object" && val !== null ? JSON.stringify(val) : String(val)}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {puedeInvitar && <ConfigEmpresa config={empresa.configuracion ?? {}} />}
 
               <p className="text-xs text-slate-400 italic">
                 Para modificar datos de la empresa, contacta a soporte o usa la API de administración.
@@ -267,6 +350,7 @@ export default async function ConfiguracionPage() {
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <EquipoLista
               equipo={equipo}
+              proyectos={proyectos}
               perfilActualId={perfil.id}
               perfilActualRol={perfil.rol}
               rolLabel={rolLabel}
