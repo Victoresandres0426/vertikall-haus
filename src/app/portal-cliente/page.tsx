@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { CalendarDays, MapPin, Camera, Receipt, ListChecks, ClipboardList, ChevronRight, FolderOpen, NotebookPen, GitMerge } from "lucide-react"
+import { CalendarDays, MapPin, Camera, Receipt, ListChecks, ClipboardList, ChevronRight, FolderOpen, NotebookPen, GitMerge, ClipboardCheck } from "lucide-react"
 import { PortalHeader } from "./portal-header"
 import { SinProyecto } from "./sin-proyecto"
 import { CerrarSesionBoton } from "./cerrar-sesion-boton"
@@ -73,6 +73,7 @@ export default async function PortalClientePage() {
     { href: "/portal-cliente/fotos", clave: "fotos", icono: Camera, titulo: tf.fotosDelProyecto, sub: tf.verFotos },
     { href: "/portal-cliente/reportes", clave: "reportes", icono: ClipboardList, titulo: tf.fotosYReportes, sub: tf.verReportes },
     { href: "/portal-cliente/bitacora", clave: "bitacora", icono: NotebookPen, titulo: tf.bitacora, sub: tf.verBitacora },
+    { href: "/portal-cliente/inspecciones", clave: "inspecciones", icono: ClipboardCheck, titulo: facturaEnIngles ? "Inspections" : "Inspecciones", sub: facturaEnIngles ? "See each inspection and its status" : "Ver cada inspección y su estado" },
     ...(esProyectista
       ? [{
           href: "/portal-cliente/archivos",
