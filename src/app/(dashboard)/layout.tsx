@@ -3,6 +3,7 @@ import { VistaPreviaBanner } from "@/components/layout/vista-previa-banner"
 import { AyudaFlotante } from "@/components/ayuda/ayuda-flotante"
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
+import { contarInspeccionesPorPedir } from "@/lib/inspecciones/contar"
 
 const ROLES_PORTAL = ["cliente", "colaborador_externo", "subcontratista"]
 
@@ -47,7 +48,12 @@ async function getUserProfile() {
       proyectos = (ps ?? []) as { id: string; nombre: string }[]
     }
 
+    const inspeccionesPorPedir = ROLES_PORTAL.includes(perfil.rol as string)
+      ? 0
+      : await contarInspeccionesPorPedir(supabase)
+
     return {
+      inspeccionesPorPedir,
       nombre: perfil.nombre_completo as string,
       rol: perfil.rol as string,
       empresaNombre: (empresa?.nombre as string | undefined) ?? "Vertikall Haus",
@@ -79,6 +85,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       vistaPreviaRol={perfil?.vistaPrevia?.rol ?? null}
       vistaPreviaProyectoId={perfil?.vistaPrevia?.proyecto_id ?? null}
       proyectosVistaPrevia={perfil?.proyectos ?? []}
+      inspeccionesPorPedir={perfil?.inspeccionesPorPedir ?? 0}
     >
       {perfil?.vistaPrevia && <VistaPreviaBanner rol={perfil.vistaPrevia.rol} />}
       {children}

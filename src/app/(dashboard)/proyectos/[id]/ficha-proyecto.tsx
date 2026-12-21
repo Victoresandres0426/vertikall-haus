@@ -27,6 +27,8 @@ import { SubcontratistasProyecto, type SubcontratoFila } from "./subcontratistas
 import { SeccionDesplegable } from "./seccion-desplegable"
 import { PestanasProyecto } from "./pestanas-proyecto"
 import { AlertasProyecto, type AlertaActiva, type AlertaHistorial } from "./alertas-proyecto"
+import { InspeccionesProyecto, type PermisoDB } from "./inspecciones-proyecto"
+import { calcularInspecciones, type InspeccionDB } from "@/lib/inspecciones/calculo"
 import { scoreProductividad } from "@/lib/engine/iidp"
 import { pesosDesdeConfig } from "@/lib/engine/types"
 import { AvanceChart, type PuntoAvance } from "@/app/portal-cliente/avance-chart"
@@ -598,6 +600,27 @@ async function getAlertasProyecto(id: string): Promise<{
   }
 }
 
+// Permiso e inspecciones del proyecto. Si la migración 171 aún no corrió,
+// las consultas fallan y la pestaña muestra el formulario vacío.
+async function getInspeccionesProyecto(id: string): Promise<{ permiso: PermisoDB | null; inspecciones: InspeccionDB[] }> {
+  const supabase = await createClient()
+  const { data: permisos, error } = await supabase
+    .from("proyecto_permisos")
+    .select("id, jurisdiccion, numero_permiso, numero_proceso, folio, direccion, fecha_emision, url_solicitud, telefono_inspecciones, telefono_bomberos, retenciones")
+    .eq("proyecto_id", id)
+    .order("created_at", { ascending: true })
+    .limit(1)
+  if (error || !permisos || permisos.length === 0) return { permiso: null, inspecciones: [] }
+  const permiso = permisos[0] as unknown as PermisoDB
+  const { data: insp } = await supabase
+    .from("proyecto_inspecciones")
+    .select("id, permiso_id, etapa, etapa_orden, area, codigo, nombre, orden, actividades_ids, umbral_pct, depende_de, estado, fecha_solicitud, fecha_inspeccion, nota")
+    .eq("permiso_id", permiso.id)
+    .order("etapa_orden")
+    .order("orden")
+  return { permiso, inspecciones: (insp ?? []) as unknown as InspeccionDB[] }
+}
+
 // Ficha completa de un proyecto. La usan /proyectos/[id] y el Dashboard
 // (que la muestra para el proyecto activo, con el selector arriba a la
 // derecha). `selector` y `mostrarNuevo` solo los pasa el Dashboard.
@@ -615,6 +638,11 @@ export async function FichaProyecto({
   // Avance plan vs real por proceso (misma fuente que usaba el dashboard)
   const { avancePorProceso } = await getDashboardData(id)
   const alertasProy = await getAlertasProyecto(id)
+  const inspProy = await getInspeccionesProyecto(id)
+  const actividadesAvance = procesos.flatMap((pr) =>
+    pr.actividades.map((a) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, proceso: pr.nombre, avance: a.avance_porcentaje ?? 0 }))
+  )
+  const inspPorPedir = calcularInspecciones(inspProy.inspecciones, actividadesAvance).filter((i) => i.porPedir)
 
   const ultimoIIDP = iidp[0] ?? null
 
@@ -739,6 +767,21 @@ export async function FichaProyecto({
       </div>
 
       <div className="p-6 space-y-6 max-w-5xl">
+        {inspPorPedir.length > 0 && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-sm text-amber-900">
+              <p className="font-semibold">
+                {inspPorPedir.length === 1 ? "Toca pedir 1 inspección" : `Toca pedir ${inspPorPedir.length} inspecciones`}
+              </p>
+              <p className="text-xs mt-0.5">
+                {inspPorPedir.slice(0, 4).map((i) => `${i.codigo} ${i.nombre}`).join(" · ")}
+                {inspPorPedir.length > 4 ? ` · y ${inspPorPedir.length - 4} más` : ""}
+              </p>
+              <p className="text-xs mt-1 text-amber-700">Abre la pestaña <b>Inspecciones</b> para ver el enlace y los datos de solicitud.</p>
+            </div>
+          </div>
+        )}
         <PestanasProyecto
           key={id}
           pestanas={[
@@ -861,6 +904,21 @@ export async function FichaProyecto({
                   activas={alertasProy.activas}
                   historial={alertasProy.historial}
                   puedeArchivar={alertasProy.puedeArchivar}
+                />
+              ),
+            },
+            {
+              id: "inspecciones",
+              label: "Inspecciones",
+              badge: inspPorPedir.length,
+              content: (
+                <InspeccionesProyecto
+                  proyectoId={proyecto.id}
+                  permiso={inspProy.permiso}
+                  inspecciones={inspProy.inspecciones}
+                  actividades={actividadesAvance}
+                  puedeGestionar={alertasProy.puedeArchivar}
+                  direccionProyecto={proyecto.ubicacion ?? ""}
                 />
               ),
             },

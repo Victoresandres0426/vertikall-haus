@@ -85,6 +85,7 @@ export interface SidebarProps {
   vistaPreviaRol?: string | null
   vistaPreviaProyectoId?: string | null
   proyectosVistaPrevia?: { id: string; nombre: string }[]
+  inspeccionesPorPedir?: number
 }
 
 const VISTAS: { rol: string; label: string }[] = [
@@ -199,6 +200,7 @@ export function Sidebar({
   vistaPreviaRol = null,
   vistaPreviaProyectoId = null,
   proyectosVistaPrevia = [],
+  inspeccionesPorPedir = 0,
 }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
@@ -252,6 +254,14 @@ export function Sidebar({
                   >
                     <Icon className="h-4 w-4 flex-shrink-0" />
                     <span className="flex-1 truncate">{item.label}</span>
+                    {item.href === "/dashboard" && inspeccionesPorPedir > 0 && (
+                      <span
+                        title="Inspecciones por pedir"
+                        className="text-[10px] font-semibold bg-amber-500 text-white rounded-full px-1.5 py-0.5"
+                      >
+                        {inspeccionesPorPedir}
+                      </span>
+                    )}
                     {isActive && <ChevronRight className="h-3 w-3 opacity-50" />}
                   </Link>
                 )
