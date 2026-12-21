@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation"
 import { BotonPagar } from "@/components/pagos/boton-pagar"
 import type { DatosPago } from "@/components/pagos/datos-pago"
 import { Fragment } from "react"
@@ -21,7 +22,9 @@ import {
 } from "../_shared"
 
 export default async function FacturasClientePage() {
-  const { supabase, perfil } = await cargarSesionCliente()
+  const { supabase, perfil, esColaborador, esSubcontratista } = await cargarSesionCliente()
+  // Información financiera: solo el cliente.
+  if (esColaborador || esSubcontratista) redirect("/portal-cliente")
   const proyecto = await obtenerProyectoCliente(supabase)
 
   const facturaEnIngles = proyecto?.idioma_cliente === "en"

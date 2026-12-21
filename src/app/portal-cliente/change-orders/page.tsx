@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation"
 import { PortalHeader } from "../portal-header"
 import { SinProyecto } from "../sin-proyecto"
 import { ChangeOrdersFeed } from "./change-orders-feed"
@@ -8,7 +9,9 @@ import { cargarSesionCliente, obtenerProyectoCliente, traducirChangeOrdersFaltan
 // costo, igual criterio que Facturas). El botón de acceso a esta
 // página en portal-cliente/page.tsx ya está gateado con esProyectista.
 export default async function ChangeOrdersClientePage() {
-  const { supabase, perfil } = await cargarSesionCliente()
+  const { supabase, perfil, esColaborador, esSubcontratista } = await cargarSesionCliente()
+  // Información financiera: solo el cliente.
+  if (esColaborador || esSubcontratista) redirect("/portal-cliente")
   const proyecto = await obtenerProyectoCliente(supabase)
 
   const facturaEnIngles = proyecto?.idioma_cliente === "en"

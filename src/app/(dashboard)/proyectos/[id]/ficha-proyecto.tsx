@@ -633,6 +633,11 @@ export async function FichaProyecto({
   selector?: ReactNode
   mostrarNuevo?: boolean
 }) {
+  // Finanzas (costos, presupuesto, margen, subcontratos) solo para dueño,
+  // administrador y project manager. get_rol_usuario respeta "Ver como".
+  const supabaseRol = await createClient()
+  const { data: rolEf } = await supabaseRol.rpc("get_rol_usuario")
+  const verFinanzas = ["dueno", "superadmin", "administrador", "project_manager"].includes((rolEf as string) ?? "")
   const { proyecto, historico, archivos, usuarioId, procesos, iidp, alertas, changeOrders, costos, presupuestoPorTipo, qrToken, asistenciaHoy, esDueno, equipoAuth, equipoDisponibles, puedeGestionarEquipo, puedeEditarCliente, usuariosAsignados, usuariosDisponibles, puedeGestionarAcceso, puedeSalvar, salvaDescargadaAt, subcontratos } = await getData(id)
 
   // Avance plan vs real por proceso (misma fuente que usaba el dashboard)
@@ -734,7 +739,7 @@ export async function FichaProyecto({
             {proyecto.cliente && <p className="text-sm text-slate-500 mt-0.5">{proyecto.cliente}</p>}
             <details className="mt-2 group">
               <summary className="cursor-pointer select-none text-xs text-blue-600 hover:underline list-none">
-                Datos del proyecto (cliente, ubicación, horario, margen)
+                Datos del proyecto (cliente, ubicación, horario)
               </summary>
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm bg-slate-50 border border-slate-100 rounded-lg p-3">
                 {[
@@ -759,7 +764,7 @@ export async function FichaProyecto({
               <CoordenadasObra proyectoId={proyecto.id} coordenadasIniciales={proyecto.coordenadas} puedeEditar={puedeEditarCliente} />
               <HoraEntrada proyectoId={proyecto.id} horaInicial={proyecto.hora_entrada_esperada} puedeEditar={puedeEditarCliente} />
               <ZonaHoraria proyectoId={proyecto.id} zonaInicial={proyecto.zona_horaria} puedeEditar={puedeEditarCliente} />
-              <MargenCO proyectoId={proyecto.id} margenInicial={proyecto.margen_co_pct} puedeEditar={puedeEditarCliente} />
+              {verFinanzas && <MargenCO proyectoId={proyecto.id} margenInicial={proyecto.margen_co_pct} puedeEditar={puedeEditarCliente} />}
             </div>
             </details>
           </div>
@@ -814,7 +819,7 @@ export async function FichaProyecto({
                       val: formatDate(proyecto.fecha_fin_forecast),
                       color: "text-slate-700",
                     },
-                  ].map((s) => (
+                  ].filter((s) => verFinanzas || s.label !== "Costo real vs base").map((s) => (
                     <div key={s.label} className="bg-white border border-slate-200 rounded-xl p-4 text-center">
                       <p className={cn("font-bold", s.color, typeof s.val === "string" && s.val.length > 8 ? "text-lg leading-8" : "text-2xl")}>{s.val}</p>
                       <p className="text-xs text-slate-500 mt-0.5">{s.label}</p>
@@ -1298,7 +1303,7 @@ export async function FichaProyecto({
                 </>
               ),
             },
-          ]}
+          ].filter((p) => verFinanzas || !["finanzas", "subcontratistas"].includes(p.id))}
         />
 
       </div>

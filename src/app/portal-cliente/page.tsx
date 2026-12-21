@@ -130,7 +130,7 @@ export default async function PortalClientePage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-slate-100">
+          <div className={`grid grid-cols-2 ${esColaborador ? "sm:grid-cols-3" : "sm:grid-cols-4"} gap-4 mt-6 pt-5 border-t border-slate-100`}>
             <div>
               <p className="text-xs text-slate-400 flex items-center gap-1"><CalendarDays className="h-3 w-3" /> {tf.inicio}</p>
               <p className="text-sm font-semibold text-slate-800">{formatoFecha(proyecto.fecha_inicio_real ?? proyecto.fecha_inicio_plan, facturaEnIngles)}</p>
@@ -146,6 +146,7 @@ export default async function PortalClientePage() {
                 {avancePlan != null && <span className="text-xs font-normal text-slate-400"> · plan {avancePlan}%</span>}
               </p>
             </div>
+            {!esColaborador && (
             <div>
               <p className="text-xs text-slate-400">
                 {esSubcontratista ? (facturaEnIngles ? "My contract" : "Mi contrato") : tf.montoContratado}
@@ -156,6 +157,7 @@ export default async function PortalClientePage() {
                   : formatoMoneda(proyecto.presupuesto_venta)}
               </p>
             </div>
+            )}
           </div>
 
           <div className="mt-4 space-y-2">
