@@ -1,13 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowLeft, X } from "lucide-react"
+import { ArrowLeft, X, Play } from "lucide-react"
 
 // Antes las fotos abrían en una pestaña nueva del navegador (target
 //="_blank") -- en la tablet del cliente eso se sentía como un
 // callejón sin salida, sin manera clara de volver al portal. Este
 // visor las abre DENTRO de la misma página, con un botón explícito de
 // "Volver" arriba.
+const esVideo = (nombre: string) => /\.(mp4|mov|m4v|webm|3gp)$/i.test(nombre)
+
 export function GaleriaFotos({
   fotos,
   columnas = "grid-cols-2 sm:grid-cols-4",
@@ -31,8 +33,17 @@ export function GaleriaFotos({
             onClick={() => setAbierta(i)}
             className="block rounded-lg overflow-hidden border border-slate-100"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={f.url} alt={f.alt} className="w-full h-28 object-cover" />
+            {esVideo(f.alt) ? (
+              <div className="relative w-full h-28 bg-slate-900">
+                <video src={f.url} preload="metadata" muted playsInline className="w-full h-28 object-cover" />
+                <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-white">
+                  <Play className="h-8 w-8" />
+                </span>
+              </div>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={f.url} alt={f.alt} className="w-full h-28 object-cover" />
+            )}
           </button>
         ))}
       </div>
@@ -55,13 +66,24 @@ export function GaleriaFotos({
             className="flex-1 flex items-center justify-center p-4 overflow-auto"
             onClick={() => setAbierta(null)}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={fotos[abierta].url}
-              alt={fotos[abierta].alt}
-              className="max-w-full max-h-full object-contain"
-              onClick={(e) => e.stopPropagation()}
-            />
+            {esVideo(fotos[abierta].alt) ? (
+              <video
+                src={fotos[abierta].url}
+                controls
+                autoPlay
+                playsInline
+                className="max-w-full max-h-full"
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={fotos[abierta].url}
+                alt={fotos[abierta].alt}
+                className="max-w-full max-h-full object-contain"
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
           </div>
         </div>
       )}

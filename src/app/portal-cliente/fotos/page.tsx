@@ -1,3 +1,4 @@
+import { FolderOpen } from "lucide-react"
 import { PortalHeader } from "../portal-header"
 import { SinProyecto } from "../sin-proyecto"
 import { GaleriaFotos } from "../galeria-fotos"
@@ -25,6 +26,16 @@ export default async function FotosClientePage() {
     console.error("cliente_ver_fotos falló:", e)
   }
 
+  let divisiones: { id: string; codigo: string | null; nombre: string; nombre_en: string }[] = []
+  if (esSubcontratista) {
+    try {
+      const { data } = await supabase.rpc("portal_divisiones")
+      divisiones = (data ?? []) as typeof divisiones
+    } catch (e) {
+      console.error("portal_divisiones falló (¿falta la migración 172?):", e)
+    }
+  }
+
   if (fotos.length > 0) {
     try {
       await Promise.all(
@@ -40,6 +51,23 @@ export default async function FotosClientePage() {
     }
   }
 
+  // Agrupa por división (carpeta); las fotos sin división van al final.
+  const sinDivision = facturaEnIngles ? "No folder" : "Sin carpeta"
+  const mapa = new Map<string, { clave: string; nombre: string | null; orden: number; fotos: Foto[] }>()
+  for (const f of fotos) {
+    const clave = f.proceso_id ?? "_sin"
+    if (!mapa.has(clave)) {
+      mapa.set(clave, {
+        clave,
+        nombre: f.proceso_id ? ((facturaEnIngles ? f.proceso_en : f.proceso) ?? f.proceso ?? null) : null,
+        orden: f.proceso_id ? (f.proceso_orden ?? 0) : Number.MAX_SAFE_INTEGER,
+        fotos: [],
+      })
+    }
+    mapa.get(clave)!.fotos.push(f)
+  }
+  const grupos = Array.from(mapa.values()).sort((a, b) => a.orden - b.orden)
+
   return (
     <div className="min-h-screen bg-[#F7F9FC]">
       <PortalHeader
@@ -51,16 +79,27 @@ export default async function FotosClientePage() {
       />
 
       <main className="max-w-4xl mx-auto px-6 py-8">
-        {esSubcontratista && <SubirFotosForm proyectoId={proyecto.id} en={facturaEnIngles} />}
+        {esSubcontratista && <SubirFotosForm proyectoId={proyecto.id} en={facturaEnIngles} divisiones={divisiones} />}
         {fotos.length === 0 ? (
           <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl p-5">{tf.sinFotos}</p>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-2xl p-4">
-            <GaleriaFotos
-              fotos={fotos.filter((f) => f.url).map((f) => ({ url: f.url!, alt: f.nombre_archivo }))}
-              columnas="grid-cols-2 sm:grid-cols-4"
-              labelVolver={tf.volver}
-            />
+          <div className="space-y-4">
+            {grupos.map((g) => (
+              <div key={g.clave} className="bg-white border border-slate-200 rounded-2xl p-4">
+                {(grupos.length > 1 || g.nombre) && (
+                  <h2 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                    <FolderOpen className="h-4 w-4 text-slate-400" />
+                    {g.nombre ?? sinDivision}
+                    <span className="text-xs font-normal text-slate-400">· {g.fotos.length}</span>
+                  </h2>
+                )}
+                <GaleriaFotos
+                  fotos={g.fotos.filter((f) => f.url).map((f) => ({ url: f.url!, alt: f.nombre_archivo }))}
+                  columnas="grid-cols-2 sm:grid-cols-4"
+                  labelVolver={tf.volver}
+                />
+              </div>
+            ))}
           </div>
         )}
       </main>

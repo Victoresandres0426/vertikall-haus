@@ -48,6 +48,11 @@ export type Foto = {
   storage_path: string
   created_at: string
   url?: string
+  // División (carpeta) a la que pertenece; null = sin división
+  proceso_id?: string | null
+  proceso?: string | null
+  proceso_en?: string | null
+  proceso_orden?: number | null
 }
 
 export type FotoBitacora = { storage_path: string; nombre_archivo: string; url?: string }

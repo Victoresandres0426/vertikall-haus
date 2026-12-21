@@ -8,11 +8,20 @@ import { createClient } from "@/lib/supabase/client"
 // Solo el subcontratista ve este form. La subida va directo a Storage y las
 // políticas RLS (migración 169) son las que realmente limitan: solo su
 // proyecto y solo la carpeta 'fotos'.
-export function SubirFotosForm({ proyectoId, en }: { proyectoId: string; en: boolean }) {
+export function SubirFotosForm({
+  proyectoId,
+  en,
+  divisiones = [],
+}: {
+  proyectoId: string
+  en: boolean
+  divisiones?: { id: string; codigo: string | null; nombre: string; nombre_en: string }[]
+}) {
   const router = useRouter()
   const camaraRef = useRef<HTMLInputElement>(null)
   const galeriaRef = useRef<HTMLInputElement>(null)
   const [subiendo, setSubiendo] = useState(false)
+  const [procesoId, setProcesoId] = useState("")
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null)
 
   const subir = async (files: FileList | null) => {
@@ -39,6 +48,7 @@ export function SubirFotosForm({ proyectoId, en }: { proyectoId: string; en: boo
             storage_path: path,
             tamano_bytes: archivo.size,
             subido_por: user.id,
+            proceso_id: procesoId || null,
           })
           if (e2) throw e2
           ok++
@@ -72,6 +82,24 @@ export function SubirFotosForm({ proyectoId, en }: { proyectoId: string; en: boo
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
+      {divisiones.length > 0 && (
+        <label className="block text-xs text-slate-500">
+          {en ? "Choose the folder before taking or uploading" : "Elige la carpeta antes de tomar o subir"}
+          <select
+            value={procesoId}
+            onChange={(e) => setProcesoId(e.target.value)}
+            disabled={subiendo}
+            className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3B72D8]"
+          >
+            <option value="">{en ? "No folder" : "Sin carpeta"}</option>
+            {divisiones.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.codigo ? `${d.codigo} · ` : ""}{en ? d.nombre_en : d.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <label className={`${btn} bg-[#3B72D8] text-white hover:bg-[#2f5fb8] ${subiendo ? "opacity-60 pointer-events-none" : ""}`}>
           <Camera className="h-4 w-4" /> {en ? "Take photo" : "Tomar foto"}
@@ -89,7 +117,7 @@ export function SubirFotosForm({ proyectoId, en }: { proyectoId: string; en: boo
           <input
             ref={galeriaRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/*"
             multiple
             className="hidden"
             onChange={(e) => subir(e.target.files)}
