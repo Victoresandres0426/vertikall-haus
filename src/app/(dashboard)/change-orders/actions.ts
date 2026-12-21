@@ -283,6 +283,33 @@ export async function validarChangeOrder(id: string): Promise<{ error?: string }
   return {}
 }
 
+// eliminar: solo borradores internos (detectado / en_estimacion). Uno ya
+// enviado o aprobado tiene efectos en presupuesto, cronograma y facturas,
+// así que ese se reabre o se corrige, nunca se borra.
+export async function eliminarChangeOrder(id: string): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  const chk = await verificarPermisoDueno(supabase)
+  if ("error" in chk) return { error: chk.error }
+
+  const { data, error } = await supabase
+    .from("change_orders")
+    .delete()
+    .eq("id", id)
+    .in("estado", ["detectado", "en_estimacion"])
+    .select("id")
+
+  if (error) {
+    console.error("eliminarChangeOrder error:", error)
+    return { error: "No se pudo eliminar. ¿Corriste la migración 179?" }
+  }
+  if (!data || data.length === 0) {
+    return { error: "Solo se pueden eliminar change orders que aún no se han enviado al cliente." }
+  }
+
+  revalidatePath("/change-orders")
+  return {}
+}
+
 // enviar: en_estimacion -> enviado_cliente. A partir de aquí el CO
 // aparece en el portal del cliente y ya no se puede editar; solo el
 // cliente puede aprobarlo o rechazarlo (RPC decidir_change_order).

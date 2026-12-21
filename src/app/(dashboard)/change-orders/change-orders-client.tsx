@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { GitMerge, DollarSign, Clock, CheckCircle, XCircle, AlertCircle, Plus, X, Pencil, Send, ShieldCheck, ChevronDown, RotateCcw, Upload } from "lucide-react"
+import { GitMerge, DollarSign, Clock, CheckCircle, XCircle, AlertCircle, Plus, X, Pencil, Send, ShieldCheck, ChevronDown, RotateCcw, Upload, Trash2 } from "lucide-react"
 import { leerExcelCO, type LecturaExcelCO } from "./importar-excel"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { crearChangeOrder, actualizarChangeOrder, validarChangeOrder, enviarChangeOrderCliente, reabrirChangeOrder, corregirChangeOrderAprobado } from "./actions"
+import { crearChangeOrder, actualizarChangeOrder, validarChangeOrder, enviarChangeOrderCliente, reabrirChangeOrder, corregirChangeOrderAprobado, eliminarChangeOrder } from "./actions"
 
 export type ChangeOrder = {
   id: string
@@ -277,6 +277,20 @@ export function ChangeOrdersClient({
                           >
                             <Pencil className="h-3 w-3" /> Modificar
                           </button>
+                          {puedeAprobar && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`¿Eliminar ${co.numero ?? "este change order"}? No se puede deshacer.`)) {
+                                  ejecutar(co.id, () => eliminarChangeOrder(co.id))
+                                }
+                              }}
+                              disabled={isPending}
+                              className="inline-flex items-center gap-1 text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" /> {pendingId === co.id ? "Eliminando..." : "Eliminar"}
+                            </button>
+                          )}
                           {puedeAprobar && co.estado === "detectado" && (
                             <button
                               type="button"
