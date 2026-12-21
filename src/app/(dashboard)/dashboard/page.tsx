@@ -45,7 +45,11 @@ export default async function DashboardPage({
   }
 
   return (
+    // key = id del proyecto: al cambiar de proyecto, React descarta TODO el estado
+    // de los componentes cliente (archivos, equipo, alertas...) en vez de
+    // reutilizar el del proyecto anterior.
     <FichaProyecto
+      key={activo.id}
       id={activo.id}
       mostrarNuevo
       selector={<SelectorProyectoActivo proyectos={proyectos} proyectoActualId={activo.id} />}
