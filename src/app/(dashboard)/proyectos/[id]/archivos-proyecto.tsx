@@ -103,7 +103,7 @@ export function ArchivosProyecto({
         pendientes.map(async (f) => {
           const { data } = await supabase.storage
             .from("proyecto-archivos")
-            .createSignedUrl(f.storage_path, 3600, { transform: { width: 400, height: 400, resize: "cover", quality: 60 } })
+            .createSignedUrl(f.storage_path, 3600, { transform: { width: 300, height: 300, resize: "cover", quality: 50 } })
           return [f.id, data?.signedUrl ?? ""] as const
         })
       )

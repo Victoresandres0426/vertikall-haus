@@ -40,10 +40,15 @@ export default async function FotosClientePage() {
     try {
       await Promise.all(
         fotos.map(async (foto) => {
-          const { data: firmada } = await supabase.storage
-            .from("proyecto-archivos")
-            .createSignedUrl(foto.storage_path, 3600)
+          const esVid = /\.(mp4|mov|m4v|webm|3gp)$/i.test(foto.nombre_archivo)
+          const [{ data: firmada }, { data: mini }] = await Promise.all([
+            supabase.storage.from("proyecto-archivos").createSignedUrl(foto.storage_path, 3600),
+            esVid
+              ? Promise.resolve({ data: null })
+              : supabase.storage.from("proyecto-archivos").createSignedUrl(foto.storage_path, 3600, { transform: { width: 300, height: 300, resize: "cover", quality: 50 } }),
+          ])
           if (firmada?.signedUrl) foto.url = firmada.signedUrl
+          if (mini?.signedUrl) foto.thumb = mini.signedUrl
         })
       )
     } catch (e) {
@@ -94,7 +99,7 @@ export default async function FotosClientePage() {
                   </h2>
                 )}
                 <GaleriaFotos
-                  fotos={g.fotos.filter((f) => f.url).map((f) => ({ url: f.url!, alt: f.nombre_archivo }))}
+                  fotos={g.fotos.filter((f) => f.url).map((f) => ({ url: f.url!, alt: f.nombre_archivo, thumb: f.thumb }))}
                   columnas="grid-cols-2 sm:grid-cols-4"
                   labelVolver={tf.volver}
                 />

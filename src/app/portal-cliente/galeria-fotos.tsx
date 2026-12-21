@@ -15,7 +15,7 @@ export function GaleriaFotos({
   columnas = "grid-cols-2 sm:grid-cols-4",
   labelVolver = "Volver",
 }: {
-  fotos: { url: string; alt: string }[]
+  fotos: { url: string; alt: string; thumb?: string }[]
   columnas?: string
   labelVolver?: string
 }) {
@@ -42,7 +42,14 @@ export function GaleriaFotos({
               </div>
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={f.url} alt={f.alt} className="w-full h-28 object-cover" />
+              <img
+                src={f.thumb ?? f.url}
+                alt={f.alt}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-28 object-cover"
+                onError={(e) => { if (f.thumb && e.currentTarget.src !== f.url) e.currentTarget.src = f.url }}
+              />
             )}
           </button>
         ))}
