@@ -99,7 +99,9 @@ export default async function FotosClientePage() {
                   </h2>
                 )}
                 <GaleriaFotos
-                  fotos={g.fotos.filter((f) => f.url).map((f) => ({ url: f.url!, alt: f.nombre_archivo, thumb: f.thumb }))}
+                  fotos={g.fotos.filter((f) => f.url).map((f) => ({ url: f.url!, alt: f.nombre_archivo, thumb: f.thumb,
+                    detalle: `${facturaEnIngles ? "Uploaded by" : "Subida por"} ${f.subido_por_nombre ?? "—"} · ${new Date(f.created_at).toLocaleString(facturaEnIngles ? "en-US" : "es-MX", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}`,
+                  }))}
                   columnas="grid-cols-2 sm:grid-cols-4"
                   labelVolver={tf.volver}
                 />

@@ -517,8 +517,8 @@ export function ArchivosProyecto({
                 {visor + 1} / {fotosPagina.length}
                 {conDivisiones && ` · ${nombreDivision(fotosPagina[visor].proceso_id)}`}
                 {" · "}
-                {new Date(fotosPagina[visor].created_at).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}
-                {fotosPagina[visor].subido_por_nombre && ` · ${fotosPagina[visor].subido_por_nombre}`}
+                {new Date(fotosPagina[visor].created_at).toLocaleString("es-MX", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
+                {` · Subida por ${fotosPagina[visor].subido_por_nombre ?? "—"}`}
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">

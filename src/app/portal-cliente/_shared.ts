@@ -49,6 +49,7 @@ export type Foto = {
   created_at: string
   url?: string
   thumb?: string
+  subido_por_nombre?: string | null
   // División (carpeta) a la que pertenece; null = sin división
   proceso_id?: string | null
   proceso?: string | null

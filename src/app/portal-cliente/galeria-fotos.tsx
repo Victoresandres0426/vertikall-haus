@@ -15,7 +15,7 @@ export function GaleriaFotos({
   columnas = "grid-cols-2 sm:grid-cols-4",
   labelVolver = "Volver",
 }: {
-  fotos: { url: string; alt: string; thumb?: string }[]
+  fotos: { url: string; alt: string; thumb?: string; detalle?: string }[]
   columnas?: string
   labelVolver?: string
 }) {
@@ -65,6 +65,9 @@ export function GaleriaFotos({
             >
               <ArrowLeft className="h-5 w-5" /> {labelVolver}
             </button>
+            {fotos[abierta].detalle && (
+              <p className="text-white/80 text-xs text-center px-2 truncate">{fotos[abierta].detalle}</p>
+            )}
             <button type="button" onClick={() => setAbierta(null)} className="text-white p-1">
               <X className="h-6 w-6" />
             </button>
