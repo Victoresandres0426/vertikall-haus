@@ -1,9 +1,9 @@
 "use client"
 
-import { useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import {
   Ruler, Camera, FileText, Folder, Upload, Download,
-  Trash2, File as FileIcon, Loader2, Share2,
+  Trash2, File as FileIcon, Loader2, Share2, Play, X, ChevronLeft, ChevronRight,
 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { registrarArchivoProyecto, eliminarArchivoProyecto, moverArchivoADivision } from "../actions"
@@ -29,6 +29,9 @@ const CATEGORIAS = [
   { key: "contratos", label: "Contratos", icon: FileText },
   { key: "otros", label: "Otros", icon: Folder },
 ] as const
+
+const esVideo = (nombre: string) => /\.(mp4|mov|m4v|webm|3gp)$/i.test(nombre)
+const POR_PAGINA = 24
 
 function formatBytes(bytes: number | null) {
   if (!bytes) return "—"
@@ -60,6 +63,12 @@ export function ArchivosProyecto({
   const [isPending, startTransition] = useTransition()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // Vista en miniatura (solo Fotos): miniaturas firmadas, visor y paginado.
+  const [miniaturas, setMiniaturas] = useState<Record<string, string>>({})
+  const [visibles, setVisibles] = useState(POR_PAGINA)
+  const [visor, setVisor] = useState<number | null>(null)
+  const [urlVisor, setUrlVisor] = useState<string | null>(null)
+
   // Subcarpetas por división del presupuesto: solo en Planos y Fotos.
   const [divisionSubida, setDivisionSubida] = useState("")
   const [filtroDivision, setFiltroDivision] = useState<string>("todas") // "todas" | "sin" | id
@@ -74,6 +83,72 @@ export function ArchivosProyecto({
     const d = divisiones.find((x) => x.id === id)
     return d ? `${d.codigo ? d.codigo + " — " : ""}${d.nombre}` : "Sin división"
   }
+
+  const vistaMiniaturas = categoriaActiva === "fotos"
+  const fotosPagina = vistaMiniaturas ? archivosVisibles.slice(0, visibles) : []
+
+  useEffect(() => { setVisibles(POR_PAGINA); setVisor(null) }, [categoriaActiva, filtroDivision])
+
+  // Firma (en lote) las miniaturas de la página actual. Se pide una versión
+  // reducida; si el plan de Supabase no incluye transformación de imágenes,
+  // el <img> cae a la imagen original (ver onError más abajo).
+  useEffect(() => {
+    if (!vistaMiniaturas) return
+    const pendientes = fotosPagina.filter((f) => !esVideo(f.nombre_archivo) && !miniaturas[f.id])
+    if (pendientes.length === 0) return
+    let cancelado = false
+    ;(async () => {
+      const supabase = createClient()
+      const pares = await Promise.all(
+        pendientes.map(async (f) => {
+          const { data } = await supabase.storage
+            .from("proyecto-archivos")
+            .createSignedUrl(f.storage_path, 3600, { transform: { width: 400, height: 400, resize: "cover", quality: 60 } })
+          return [f.id, data?.signedUrl ?? ""] as const
+        })
+      )
+      if (cancelado) return
+      setMiniaturas((prev) => {
+        const sig = { ...prev }
+        for (const [id, url] of pares) if (url) sig[id] = url
+        return sig
+      })
+    })()
+    return () => { cancelado = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vistaMiniaturas, fotosPagina.map((f) => f.id).join(",")])
+
+  // Cuando falla la miniatura (sin transformación disponible), usa la original.
+  const usarOriginal = async (f: ArchivoProyecto) => {
+    const supabase = createClient()
+    const { data } = await supabase.storage.from("proyecto-archivos").createSignedUrl(f.storage_path, 3600)
+    if (data?.signedUrl) setMiniaturas((prev) => ({ ...prev, [f.id]: data.signedUrl }))
+  }
+
+  // Visor: firma la imagen/video completo del elemento abierto.
+  useEffect(() => {
+    if (visor === null) { setUrlVisor(null); return }
+    const f = fotosPagina[visor]
+    if (!f) return
+    let cancelado = false
+    setUrlVisor(null)
+    createClient().storage.from("proyecto-archivos").createSignedUrl(f.storage_path, 3600).then(({ data }) => {
+      if (!cancelado) setUrlVisor(data?.signedUrl ?? null)
+    })
+    return () => { cancelado = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visor])
+
+  useEffect(() => {
+    if (visor === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVisor(null)
+      if (e.key === "ArrowRight") setVisor((v) => (v !== null && v < fotosPagina.length - 1 ? v + 1 : v))
+      if (e.key === "ArrowLeft") setVisor((v) => (v !== null && v > 0 ? v - 1 : v))
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [visor, fotosPagina.length])
 
   const handleMover = (archivo: ArchivoProyecto, procesoId: string) => {
     startTransition(async () => {
@@ -320,6 +395,56 @@ export function ArchivosProyecto({
         <p className="text-sm text-slate-400 text-center py-6">
           {archivosCategoria.length === 0 ? "Sin archivos en esta categoría todavía." : "Esta carpeta está vacía."}
         </p>
+      ) : vistaMiniaturas ? (
+        <>
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+            {fotosPagina.map((f, i) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setVisor(i)}
+                title={f.nombre_archivo}
+                className="group relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-100"
+              >
+                {esVideo(f.nombre_archivo) ? (
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-800 text-white">
+                    <Play className="h-7 w-7" />
+                    <span className="text-[10px] px-2 truncate max-w-full opacity-70">{f.nombre_archivo}</span>
+                  </span>
+                ) : miniaturas[f.id] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={miniaturas[f.id]}
+                    alt={f.nombre_archivo}
+                    loading="lazy"
+                    onError={() => { void usarOriginal(f) }}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="h-5 w-5 animate-spin text-slate-300" />
+                  </span>
+                )}
+                {conDivisiones && filtroDivision === "todas" && f.proceso_id && (
+                  <span className="absolute left-1 bottom-1 max-w-[90%] truncate text-[10px] bg-black/60 text-white rounded px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {nombreDivision(f.proceso_id)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {archivosVisibles.length > visibles && (
+            <div className="flex justify-center mt-3">
+              <button
+                type="button"
+                onClick={() => setVisibles((v) => v + POR_PAGINA)}
+                className="text-sm text-blue-600 hover:underline"
+              >
+                Ver más ({archivosVisibles.length - visibles} restantes)
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <div className="space-y-1.5">
           {archivosVisibles.map((archivo) => (
@@ -380,6 +505,74 @@ export function ArchivosProyecto({
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {visor !== null && fotosPagina[visor] && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setVisor(null)}>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 text-white shrink-0" onClick={(e) => e.stopPropagation()}>
+            <div className="min-w-0">
+              <p className="text-sm font-medium truncate">{fotosPagina[visor].nombre_archivo}</p>
+              <p className="text-xs text-white/60 truncate">
+                {visor + 1} / {fotosPagina.length}
+                {conDivisiones && ` · ${nombreDivision(fotosPagina[visor].proceso_id)}`}
+                {" · "}
+                {new Date(fotosPagina[visor].created_at).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}
+                {fotosPagina[visor].subido_por_nombre && ` · ${fotosPagina[visor].subido_por_nombre}`}
+              </p>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {conDivisiones && (
+                <select
+                  value={fotosPagina[visor].proceso_id ?? ""}
+                  onChange={(e) => handleMover(fotosPagina[visor], e.target.value)}
+                  disabled={isPending}
+                  className="max-w-[10rem] border border-white/30 rounded px-1.5 py-1 text-xs bg-black/40 text-white"
+                  title="Mover a otra carpeta"
+                >
+                  <option value="">Sin división</option>
+                  {divisiones.map((d) => (
+                    <option key={d.id} value={d.id}>{(d.codigo ? d.codigo + " — " : "") + d.nombre}</option>
+                  ))}
+                </select>
+              )}
+              <button onClick={() => handleDescargar(fotosPagina[visor])} title="Descargar" className="hover:text-white/70"><Download className="h-5 w-5" /></button>
+              <button onClick={() => handleCompartir(fotosPagina[visor])} title="Compartir archivo" className="hover:text-white/70"><Share2 className="h-5 w-5" /></button>
+              {esDueno && (
+                <button
+                  onClick={() => { const f = fotosPagina[visor]; setVisor(null); handleEliminar(f) }}
+                  title="Eliminar"
+                  className="hover:text-red-400"
+                ><Trash2 className="h-5 w-5" /></button>
+              )}
+              <button onClick={() => setVisor(null)} title="Cerrar" className="hover:text-white/70"><X className="h-6 w-6" /></button>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 flex items-center justify-center relative px-12 pb-6">
+            {visor > 0 && (
+              <button
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-white p-2 rounded-full bg-black/40 hover:bg-black/60"
+                onClick={(e) => { e.stopPropagation(); setVisor(visor - 1) }}
+              ><ChevronLeft className="h-6 w-6" /></button>
+            )}
+            {urlVisor ? (
+              esVideo(fotosPagina[visor].nombre_archivo) ? (
+                <video src={urlVisor} controls autoPlay playsInline className="max-w-full max-h-full" onClick={(e) => e.stopPropagation()} />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={urlVisor} alt={fotosPagina[visor].nombre_archivo} className="max-w-full max-h-full object-contain" onClick={(e) => e.stopPropagation()} />
+              )
+            ) : (
+              <Loader2 className="h-8 w-8 animate-spin text-white/60" />
+            )}
+            {visor < fotosPagina.length - 1 && (
+              <button
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-white p-2 rounded-full bg-black/40 hover:bg-black/60"
+                onClick={(e) => { e.stopPropagation(); setVisor(visor + 1) }}
+              ><ChevronRight className="h-6 w-6" /></button>
+            )}
+          </div>
         </div>
       )}
     </div>
